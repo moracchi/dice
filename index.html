@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2b2350">
+<meta name="description" content="すごろくで遊ぶための、ポップでワクワクするサイコロアプリ。タップでもスマホを振っても遊べます。">
+<title>すごろく サイコロ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bg" id="bg"></div>
+<div class="flash" id="flash"></div>
+<canvas class="fx" id="fx"></canvas>
+
+<header class="top">
+  <h1 class="logo">すごろく<span>サイコロ</span></h1>
+  <button class="icon-btn" id="soundBtn" type="button" aria-label="音のオンオフ">
+    <span id="soundIcon">🔊</span>
+  </button>
+</header>
+
+<main class="stage" id="stage">
+  <div class="dice-area">
+    <div class="cube-wrap" id="cubeWrap">
+      <div class="cube" id="cube"></div>
+    </div>
+    <div class="shadow" id="shadow"></div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="result-num" id="resultNum">?</div>
+    <div class="result-msg" id="resultMsg">サイコロを ころがそう！</div>
+  </div>
+</main>
+
+<footer class="bottom">
+  <button class="roll-btn" id="rollBtn" type="button">
+    <span class="roll-btn-label">ころがす！</span>
+  </button>
+  <button class="shake-btn hidden" id="shakeBtn" type="button">📱 スマホをふって あそぶ</button>
+  <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
