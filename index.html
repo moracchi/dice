@@ -29,6 +29,7 @@
 
 <main class="stage" id="stage">
   <div class="dice-area">
+    <div class="aura" id="aura"></div>
     <div class="cube-wrap" id="cubeWrap">
       <div class="cube" id="cube"></div>
     </div>
@@ -38,12 +39,14 @@
   <div class="result" id="result">
     <div class="result-num" id="resultNum">?</div>
     <div class="result-msg" id="resultMsg">サイコロを ころがそう！</div>
+    <div class="count" id="count" aria-hidden="true"></div>
   </div>
 </main>
 
 <footer class="bottom">
   <button class="roll-btn" id="rollBtn" type="button">
-    <span class="roll-btn-label">ころがす！</span>
+    <span class="charge-fill" id="chargeFill"></span>
+    <span class="roll-btn-label" id="rollLabel">ころがす！</span>
   </button>
   <button class="shake-btn hidden" id="shakeBtn" type="button">📱 スマホをふって あそぶ</button>
   <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>

@@ -87,11 +87,25 @@
     }
   };
 
+  /* --- 調整しやすい数値はここにまとめてあります --- */
+  const CHARGE_MAX = 1300;   // 長押しでMAXになるまでの時間(ms)
+  const TAP_MIN = 170;       // これより短い長押しは「ふつうのタップ」扱い(ms)
+  const TAP_POWER = 0.3;     // ふつうのタップのときの強さ(0〜1)
+  const COUNT_START = 0.85;  // 「ピッ」を数えはじめる時間(秒)
+  const COUNT_GAP = 0.23;    // 「ピッ」の間隔(秒)
+
+  /* にじいろサイコロ（レア演出）が出る確率。1/30 = 約3.3% */
+  const RAINBOW_CHANCE = 1 / 30;
+  const RAINBOW = {
+    msg: 'にじいろ ボーナス！ もういちど ふれるよ！',
+    vibe: [70, 50, 70, 50, 70, 50, 260]
+  };
+
   /* ---------------------------------------------------------
      2. 効果音（Web Audio APIで生成 : 音声ファイル不要）
   --------------------------------------------------------- */
   const Sound = {
-    ctx: null, master: null, noiseBuf: null,
+    ctx: null, master: null, noiseBuf: null, fxBus: null, _charge: null,
     muted: localStorage.getItem('dice.sound') === 'off',
 
     init() {
@@ -118,7 +132,7 @@
     get t() { return this.ctx ? this.ctx.currentTime : 0; },
     get on() { return !!this.ctx && !this.muted; },
 
-    tone({ f, at = 0, d = 0.2, type = 'sine', g = 0.2, glide = null }) {
+    tone({ f, at = 0, d = 0.2, type = 'sine', g = 0.2, glide = null, bus = null }) {
       if (!this.on) return;
       const t0 = this.t + at;
       const osc = this.ctx.createOscillator();
@@ -129,11 +143,11 @@
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(g, t0 + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-      osc.connect(gain); gain.connect(this.master);
+      osc.connect(gain); gain.connect(bus || this.master);
       osc.start(t0); osc.stop(t0 + d + 0.05);
     },
 
-    noise({ at = 0, d = 0.06, g = 0.15, f = 1400, f2 = null, q = 1.2 }) {
+    noise({ at = 0, d = 0.06, g = 0.15, f = 1400, f2 = null, q = 1.2, bus = null }) {
       if (!this.on) return;
       const t0 = this.t + at;
       const src = this.ctx.createBufferSource();
@@ -148,8 +162,22 @@
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(g, t0 + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-      src.connect(filt); filt.connect(gain); gain.connect(this.master);
+      src.connect(filt); filt.connect(gain); gain.connect(bus || this.master);
       src.start(t0, Math.random() * 0.4); src.stop(t0 + d + 0.05);
+    },
+
+    /* お祝いの音をまとめて流すバス。ころがし直すと前の音は消える */
+    newFxBus() {
+      if (!this.ctx) return;
+      const old = this.fxBus;
+      if (old) {
+        try {
+          old.gain.setTargetAtTime(0.0001, this.t, 0.02);
+          setTimeout(() => { try { old.disconnect(); } catch (e) { } }, 500);
+        } catch (e) { }
+      }
+      this.fxBus = this.ctx.createGain();
+      this.fxBus.connect(this.master);
     },
 
     /* カラカラ…とサイコロが転がる音 */
@@ -189,19 +217,102 @@
     /* 出目ごとのジングル */
     jingle(theme) {
       if (!this.on) return;
-      theme.notes.forEach(n => this.tone(n));
+      const bus = this.fxBus;
+      theme.notes.forEach(n => this.tone(Object.assign({ bus }, n)));
       if (theme.effect === 'fireworks') {
         // 打ち上げ花火のドーン＋キラキラ
         for (let i = 0; i < 3; i++) {
-          this.noise({ at: 0.35 + i * 0.22, d: 0.4, g: 0.16, f: 260, f2: 70, q: 0.6 });
+          this.noise({ at: 0.35 + i * 0.22, d: 0.4, g: 0.16, f: 260, f2: 70, q: 0.6, bus });
         }
         [1568, 1760, 2093, 2637].forEach((f, i) =>
-          this.tone({ f, at: 0.85 + i * 0.07, d: 0.3, type: 'sine', g: 0.09 }));
+          this.tone({ f, at: 0.85 + i * 0.07, d: 0.3, type: 'sine', g: 0.09, bus }));
       }
       if (theme.effect === 'starburst') {
         [1318, 1568, 2093].forEach((f, i) =>
-          this.tone({ f, at: 0.5 + i * 0.06, d: 0.26, type: 'sine', g: 0.07 }));
+          this.tone({ f, at: 0.5 + i * 0.06, d: 0.26, type: 'sine', g: 0.07, bus }));
       }
+    },
+
+    /* 出た目のぶんだけ「ピッ、ピッ…」と数える（最後にポン） */
+    count(n, sparkle) {
+      if (!this.on) return;
+      const bus = this.fxBus;
+      const SEMI = [0, 2, 4, 5, 7, 9];
+      for (let i = 0; i < n; i++) {
+        const f = 523.25 * Math.pow(2, SEMI[i] / 12);
+        const at = COUNT_START + i * COUNT_GAP;
+        this.tone({ f, at, d: 0.13, type: 'sine', g: 0.24, bus });
+        if (sparkle) this.tone({ f: f * 2, at, d: 0.1, type: 'triangle', g: 0.08, bus });
+      }
+      this.tone({
+        f: 1046.5, at: COUNT_START + n * COUNT_GAP,
+        d: 0.36, type: 'triangle', g: 0.26, bus
+      });
+    },
+
+    /* 長押しチャージ中の「キュイイイィ…」 */
+    chargeOn() {
+      if (!this.on) return;
+      this.chargeOff();
+      const t0 = this.t;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, t0);
+      osc.frequency.linearRampToValueAtTime(1150, t0 + CHARGE_MAX / 1000);
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(13, t0);
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.setValueAtTime(0, t0);
+      lfoGain.gain.linearRampToValueAtTime(55, t0 + CHARGE_MAX / 1000);
+      lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.15, t0 + 0.12);
+      osc.connect(gain); gain.connect(this.master);
+      osc.start(t0); lfo.start(t0);
+      this._charge = { osc, lfo, gain };
+    },
+
+    chargeOff() {
+      const c = this._charge;
+      if (!c) return;
+      this._charge = null;
+      try {
+        const t0 = this.t;
+        c.gain.gain.cancelScheduledValues(t0);
+        c.gain.gain.setValueAtTime(Math.max(0.0001, c.gain.gain.value), t0);
+        c.gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
+        c.osc.stop(t0 + 0.1); c.lfo.stop(t0 + 0.1);
+      } catch (e) { }
+    },
+
+    /* チャージが満タンになった合図 */
+    ding() {
+      if (!this.on) return;
+      this.tone({ f: 1568, d: 0.2, type: 'sine', g: 0.18 });
+      this.tone({ f: 2093, at: 0.06, d: 0.22, type: 'sine', g: 0.12 });
+    },
+
+    /* にじいろサイコロが転がっている間のきらめき */
+    rainbowRoll(sec) {
+      if (!this.on) return;
+      const steps = 16;
+      for (let i = 0; i < steps; i++) {
+        this.tone({
+          f: 660 * Math.pow(2, (i % 8) / 8) * (1 + i / 26),
+          at: i * (sec / steps), d: 0.15, type: 'sine', g: 0.055
+        });
+      }
+    },
+
+    /* にじいろ当たりの瞬間 */
+    rainbowHit() {
+      if (!this.on) return;
+      const bus = this.fxBus;
+      [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) =>
+        this.tone({ f, at: i * 0.055, d: 0.55, type: 'sine', g: 0.13, bus }));
+      this.noise({ d: 0.55, g: 0.13, f: 3200, f2: 700, q: 0.8, bus });
     },
 
     click() {
@@ -568,6 +679,8 @@
   const cube = $('cube'), cubeWrap = $('cubeWrap'), shadowEl = $('shadow');
   const resultEl = $('result'), numEl = $('resultNum'), msgEl = $('resultMsg');
   const rollBtn = $('rollBtn'), shakeBtn = $('shakeBtn'), hintEl = $('hint');
+  const chargeFill = $('chargeFill'), rollLabel = $('rollLabel');
+  const countEl = $('count'), auraEl = $('aura');
   const soundBtn = $('soundBtn'), soundIcon = $('soundIcon');
   const flashEl = $('flash'), stage = $('stage');
 
@@ -611,6 +724,7 @@
   let rolling = false;
   let curX = -22, curY = -28, curZ = 0;
   let flickerTimer = null;
+  let rollCount = 0;
 
   const easeOut = t => 1 - Math.pow(1 - t, 3.2);
 
@@ -654,19 +768,30 @@
     if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { } }
   }
 
-  /* --- ころがす --- */
-  function roll() {
+  /* --- ころがす（power = 長押しの強さ 0〜1） --- */
+  function roll(power) {
     if (rolling) return;
     rolling = true;
     Sound.unlock();
+    Sound.newFxBus();
 
+    const p = Math.max(0, Math.min(1, power === undefined ? TAP_POWER : power));
+
+    // 出目そのものは長押しの強さに関係なく、いつでも 1〜6 が同じ確率
     const value = 1 + Math.floor(Math.random() * 6);
     const theme = THEMES[value];
+    const rainbow = Math.random() < RAINBOW_CHANCE;
 
     rollBtn.disabled = true;
     resultEl.classList.add('rolling');
     msgEl.textContent = 'ころころころ…';
+    msgEl.classList.remove('rainbow-msg');
     numEl.textContent = '?';
+    numEl.classList.remove('rainbow-text');
+    countEl.innerHTML = '';
+
+    cube.classList.toggle('rainbow', rainbow);
+    auraEl.classList.toggle('on', rainbow);
 
     // 数字をパラパラ切り替えてドキドキ演出
     clearInterval(flickerTimer);
@@ -674,18 +799,22 @@
       numEl.textContent = 1 + Math.floor(Math.random() * 6);
     }, 75);
 
-    const DUR = 1550;
+    // 長く溜めるほど、長く高く飛んで、よく回る
+    const DUR = 1250 + 950 * p;
     const startX = curX, startY = curY, startZ = curZ;
     const [bx, by] = BASE[value];
-    const targetX = reach(startX, bx, 2 + Math.floor(Math.random() * 2));
-    const targetY = reach(startY, by, 3 + Math.floor(Math.random() * 2));
+    const extra = Math.round(p * 2);
+    const targetX = reach(startX, bx, 2 + extra + Math.floor(Math.random() * 2));
+    const targetY = reach(startY, by, 3 + extra + Math.floor(Math.random() * 2));
     const targetZ = reach(startZ, 0, 1 + Math.floor(Math.random() * 2));
 
-    const throwH = Math.min(window.innerHeight * 0.19, 135);
-    const sideX = (Math.random() < 0.5 ? -1 : 1) * Math.min(window.innerWidth * 0.16, 80);
+    const throwH = Math.min(window.innerHeight * (0.14 + 0.11 * p), 95 + 75 * p);
+    const sideX = (Math.random() < 0.5 ? -1 : 1) *
+      Math.min(window.innerWidth * (0.1 + 0.1 * p), 50 + 45 * p);
 
     Sound.rattle(DUR / 1000);
-    vibrate([12, 40, 12, 40, 12, 40, 18]);
+    if (rainbow) Sound.rainbowRoll(DUR / 1000);
+    vibrate([12, 40, 12, 40, 12, 40, 18 + 20 * p]);
 
     const impacts = [0.50, 0.76, 0.92];
     let nextImpact = 0;
@@ -708,9 +837,9 @@
 
       // 着地の瞬間にスカッシュ
       if (nextImpact < impacts.length && raw >= impacts[nextImpact]) {
-        const power = [1, 0.5, 0.28][nextImpact];
+        const power = [1, 0.5, 0.28][nextImpact] * (0.85 + 0.4 * p);
         Sound.land(power);
-        if (nextImpact === 0) vibrate(18);
+        if (nextImpact === 0) vibrate(Math.round(16 + 26 * p));
         lastImpactAt = now;
         nextImpact++;
       }
@@ -729,12 +858,12 @@
       shadowEl.style.opacity = (1 - k * 0.55).toFixed(3);
 
       if (raw < 1) requestAnimationFrame(frame);
-      else finish(value, theme);
+      else finish(value, theme, rainbow);
     }
     requestAnimationFrame(frame);
   }
 
-  function finish(value, theme) {
+  function finish(value, theme, rainbow) {
     curX = ((curX % 360) + 360) % 360;
     curY = ((curY % 360) + 360) % 360;
     curZ = ((curZ % 360) + 360) % 360;
@@ -747,7 +876,9 @@
     setTheme(value);
 
     numEl.textContent = value;
-    msgEl.textContent = theme.msg;
+    numEl.classList.toggle('rainbow-text', rainbow);
+    msgEl.textContent = rainbow ? RAINBOW.msg : theme.msg;
+    msgEl.classList.toggle('rainbow-msg', rainbow);
     replay(numEl, 'pop');
     replay(msgEl, 'pop');
 
@@ -758,24 +889,116 @@
     setTimeout(() => {
       Sound.jingle(theme);
       FX.celebrate(value, theme, origin);
-      vibrate(theme.vibe);
       if (value === 6) replay(flashEl, 'on');
+
+      if (rainbow) {
+        FX.celebrate(6, THEMES[6], origin);
+        Sound.rainbowHit();
+        replay(flashEl, 'on');
+        vibrate(RAINBOW.vibe);
+      } else {
+        vibrate(theme.vibe);
+      }
+
+      // 出た目のぶんだけ「ピッ、ピッ…」と数える
+      countEl.innerHTML = '';
+      for (let i = 0; i < value; i++) {
+        const dot = document.createElement('i');
+        dot.style.animationDelay = (COUNT_START + i * COUNT_GAP) + 's';
+        countEl.appendChild(dot);
+      }
+      Sound.count(value, rainbow);
     }, 90);
 
     rolling = false;
     rollBtn.disabled = false;
-    hintEl.textContent = shakeReady
-      ? 'スマホを ふっても ころがるよ！'
-      : 'がめんを タップ しても ころがるよ';
+    rollLabel.textContent = rainbow ? 'もういちど ころがす！' : 'ころがす！';
+    rollCount++;
+    if (rainbow) {
+      hintEl.textContent = '🌈 ラッキー！ もういちど ふっていいよ';
+    } else {
+      const tips = ['ボタンを ながおしすると もっと とぶよ！',
+        'がめんの まんなかを タップ しても ころがるよ'];
+      if (shakeReady) tips.push('スマホを ふっても ころがるよ！');
+      hintEl.textContent = tips[rollCount % tips.length];
+    }
   }
 
   /* ---------------------------------------------------------
      5. 操作（タップ / シェイク / 音のON・OFF）
   --------------------------------------------------------- */
-  rollBtn.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); roll(); });
-  stage.addEventListener('click', () => { Sound.unlock(); roll(); });
+  /* --- 長押しチャージ --- */
+  let charging = false;
+  let chargeAt = 0;
+  let chargeRaf = 0;
+  let maxed = false;
+
+  function chargeRatio() {
+    const held = performance.now() - chargeAt;
+    if (held < TAP_MIN) return 0;
+    return Math.min(1, (held - TAP_MIN) / CHARGE_MAX);
+  }
+
+  function chargeFrame() {
+    if (!charging) return;
+    const q = chargeRatio();
+    chargeFill.style.transform = 'scaleX(' + q.toFixed(3) + ')';
+    cubeWrap.style.setProperty('--cq', (1 + q * 3.2).toFixed(2));
+    if (q >= 1 && !maxed) {
+      maxed = true;
+      rollBtn.classList.add('maxed');
+      rollLabel.textContent = 'はなして ドーン！';
+      Sound.ding();
+      vibrate([25, 40, 25]);
+    } else if (!maxed && q > 0.05 && rollLabel.textContent !== 'ためてる…') {
+      rollLabel.textContent = 'ためてる…';
+    }
+    chargeRaf = requestAnimationFrame(chargeFrame);
+  }
+
+  function beginCharge(e) {
+    if (rolling || charging) return;
+    if (e && e.button !== undefined && e.button !== 0) return;
+    Sound.unlock();
+    charging = true;
+    maxed = false;
+    chargeAt = performance.now();
+    cubeWrap.classList.add('charging');
+    rollBtn.classList.add('charging');
+    Sound.chargeOn();
+    chargeRaf = requestAnimationFrame(chargeFrame);
+  }
+
+  function endCharge() {
+    if (!charging) return;
+    charging = false;
+    cancelAnimationFrame(chargeRaf);
+    Sound.chargeOff();
+    const held = performance.now() - chargeAt;
+    cubeWrap.classList.remove('charging');
+    rollBtn.classList.remove('charging', 'maxed');
+    cubeWrap.style.removeProperty('--cq');
+    chargeFill.style.transform = 'scaleX(0)';
+    rollLabel.textContent = 'ころがす！';
+    roll(held < TAP_MIN ? TAP_POWER : Math.min(1, (held - TAP_MIN) / CHARGE_MAX));
+  }
+
+  rollBtn.addEventListener('pointerdown', e => { e.stopPropagation(); beginCharge(e); });
+  stage.addEventListener('pointerdown', beginCharge);
+  window.addEventListener('pointerup', endCharge);
+  window.addEventListener('pointercancel', endCharge);
+  window.addEventListener('blur', endCharge);
+  rollBtn.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('contextmenu', e => e.preventDefault());
+
   document.addEventListener('keydown', e => {
-    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); Sound.unlock(); roll(); }
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) beginCharge();
+    }
+  });
+  document.addEventListener('keyup', e => {
+    if (e.code === 'Space' || e.code === 'Enter') endCharge();
   });
 
   // 音のON/OFF
@@ -811,7 +1034,7 @@
       document.body.classList.add('shaking');
       setTimeout(() => document.body.classList.remove('shaking'), 450);
       Sound.unlock();
-      roll();
+      roll(Math.min(1, 0.45 + (d - 26) / 60));
     }
   }
 

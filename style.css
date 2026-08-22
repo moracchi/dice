@@ -30,6 +30,7 @@ body{
   touch-action:manipulation;
   user-select:none;
   -webkit-user-select:none;
+  -webkit-touch-callout:none;
   padding:
     calc(env(safe-area-inset-top) + 8px)
     calc(env(safe-area-inset-right) + 14px)
@@ -340,4 +341,116 @@ body::before{
   .result-msg{ font-size:16px; }
   .roll-btn{ height:56px; font-size:20px; }
   .hint{ display:none; }
+}
+
+/* =========================================================
+   追加演出：長押しチャージ / かぞえるドット / にじいろサイコロ
+   ========================================================= */
+
+/* ---------- 長押しチャージ ---------- */
+.cube-wrap.charging{ animation:chargeShake .1s linear infinite; }
+@keyframes chargeShake{
+  0%  { transform:translate3d(calc(var(--cq, 1) * -2px), 0, 0); }
+  50% { transform:translate3d(calc(var(--cq, 1) * 2px), calc(var(--cq, 1) * -1px), 0); }
+  100%{ transform:translate3d(calc(var(--cq, 1) * -2px), 0, 0); }
+}
+
+.charge-fill{
+  position:absolute; inset:0;
+  transform:scaleX(0);
+  transform-origin:left center;
+  background:linear-gradient(90deg, rgba(255,255,255,.25), rgba(255,255,255,.92));
+  opacity:.8;
+  pointer-events:none;
+  z-index:0;
+}
+.roll-btn.charging{
+  animation:none;
+  transform:translateY(5px) scale(.99);
+  box-shadow:0 2px 0 color-mix(in srgb, var(--accent) 45%, #7a3b00 55%), 0 5px 12px rgba(0,0,0,.3);
+}
+.roll-btn.maxed .charge-fill{ animation:maxFlash .26s linear infinite alternate; }
+@keyframes maxFlash{ from{ opacity:.5; } to{ opacity:1; } }
+
+/* ---------- 出た目をかぞえるドット ---------- */
+.count{
+  display:flex; gap:8px;
+  height:14px; margin-top:8px;
+  align-items:center; justify-content:center;
+}
+.count i{
+  width:12px; height:12px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+  transform:scale(0);
+  animation:countPop .44s cubic-bezier(.2,1.7,.4,1) both;
+}
+@keyframes countPop{
+  0%  { transform:scale(0); }
+  55% { transform:scale(1.4); }
+  100%{ transform:scale(1); }
+}
+
+/* ---------- にじいろサイコロ ---------- */
+.aura{
+  position:absolute;
+  bottom:calc(var(--dice) * -0.15);
+  width:calc(var(--dice) * 2.1);
+  height:calc(var(--dice) * 2.1);
+  border-radius:50%;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .35s ease;
+  background:radial-gradient(circle,
+    rgba(255,255,255,.55) 0%,
+    rgba(255,120,220,.42) 26%,
+    rgba(110,200,255,.32) 46%,
+    rgba(255,225,80,.18) 64%,
+    transparent 74%);
+}
+.aura.on{ opacity:1; animation:auraSpin 2.2s linear infinite; }
+@keyframes auraSpin{
+  0%  { transform:rotate(0deg) scale(1); }
+  50% { transform:rotate(180deg) scale(1.09); }
+  100%{ transform:rotate(360deg) scale(1); }
+}
+
+.cube.rainbow .face{ animation:rainbowFace .85s linear infinite; }
+@keyframes rainbowFace{
+  0%  { background:#ff5f6d; }
+  17% { background:#ffb64d; }
+  34% { background:#ffe14d; }
+  50% { background:#6ff08a; }
+  67% { background:#5fd0ff; }
+  84% { background:#b06bff; }
+  100%{ background:#ff5f6d; }
+}
+.cube.rainbow .pip{
+  background:radial-gradient(circle at 34% 30%, #ffffff 0%, #ffffff 60%, #e8e8f5 100%);
+  box-shadow:inset 0 -1px 2px rgba(0,0,0,.2);
+}
+
+.result-num.rainbow-text{
+  background:linear-gradient(90deg,#ff5f6d,#ffb64d,#ffe14d,#6ff08a,#5fd0ff,#b06bff,#ff5f6d);
+  background-size:300% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  -webkit-text-fill-color:transparent;
+  text-shadow:none;
+  animation:rainbowSlide 2s linear infinite;
+}
+.result-num.rainbow-text.pop{
+  animation:numPop 760ms cubic-bezier(.2,1.6,.4,1), rainbowSlide 2s linear infinite;
+}
+@keyframes rainbowSlide{ to{ background-position:300% 0; } }
+
+.result-msg.rainbow-msg{
+  color:#fff;
+  text-shadow:0 3px 0 rgba(0,0,0,.3), 0 0 18px rgba(255,255,255,.7);
+}
+
+@media (prefers-reduced-motion: reduce){
+  .cube-wrap.charging, .aura.on, .cube.rainbow .face{ animation:none !important; }
 }
