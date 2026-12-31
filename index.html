@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -22,6 +22,7 @@
 
 <header class="top">
   <h1 class="logo">すごろく<span>サイコロ</span></h1>
+  <button class="icon-btn" id="zukanBtn" type="button" aria-label="ずかん">📖<b class="badge" id="zukanBadge">0</b></button>
   <button class="icon-btn" id="setBtn" type="button" aria-label="せってい">⚙️</button>
   <button class="icon-btn" id="soundBtn" type="button" aria-label="音のオンオフ">
     <span id="soundIcon">🔊</span>
@@ -33,17 +34,21 @@
     <i></i><span id="turnName"></span>
   </button>
 
-  <div class="dice-area">
+  <div class="toast" id="toast"></div>
+
+  <div class="dice-area" id="diceArea">
     <div class="aura" id="aura"></div>
+    <div class="prop back" id="propBack"></div>
     <div class="cube-wrap" id="cubeWrap">
       <div class="cube" id="cube"></div>
     </div>
     <div class="shadow" id="shadow"></div>
+    <div class="prop" id="prop"></div>
   </div>
 
   <div class="result" id="result">
     <div class="result-num" id="resultNum">?</div>
-    <div class="result-msg" id="resultMsg" aria-live="polite">サイコロを ころがすのだ！</div>
+    <div class="result-msg" id="resultMsg" aria-live="polite">サイコロを ころがそう！</div>
   </div>
 
   <!-- 出た目のぶんだけ コマが進む ミニすごろく -->
@@ -51,8 +56,9 @@
     <span class="tile start"></span>
     <span class="tile" id="tile1">1</span><span class="tile" id="tile2">2</span><span class="tile" id="tile3">3</span>
     <span class="tile" id="tile4">4</span><span class="tile" id="tile5">5</span><span class="tile" id="tile6">6</span>
+    <span class="tile goal">ゴール</span>
     <button class="pawn-btn" id="pawnBtn" type="button" aria-label="コマを つつく">
-      <svg class="pawn" id="pawn" viewBox="0 0 60 78" aria-hidden="true">
+      <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
         <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
         <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
         <circle class="body" cx="30" cy="23" r="20"/>
@@ -60,7 +66,22 @@
         <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
         <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
         <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
-        <ellipse class="mouth" id="pawnMouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+        <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+        <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
+      </svg>
+      <span class="zzz">z<b>z</b></span>
+    </button>
+    <button class="pawn-btn sub" id="pawnBtn2" type="button" aria-label="ゴールの コマを つつく">
+      <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
+        <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
+        <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
+        <circle class="body" cx="30" cy="23" r="20"/>
+        <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
+        <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
+        <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
+        <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
+        <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+        <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
       </svg>
       <span class="zzz">z<b>z</b></span>
     </button>
@@ -79,7 +100,7 @@
     <span class="stars" id="stars">⭐0</span>
   </div>
   <div class="actions">
-    <button class="card-btn" id="cardBtn" type="button" aria-label="ハプニングカードを ひく">🃏<small>ハプニング</small></button>
+    <button class="card-btn" id="cardBtn" type="button" aria-label="おたのしみカードを ひく">🎁<small>おたのしみ</small></button>
     <button class="roll-btn" id="rollBtn" type="button">
       <span class="charge-fill" id="chargeFill"></span>
       <span class="roll-btn-label" id="rollLabel">ころがす！</span>
@@ -87,46 +108,62 @@
   </div>
   <button class="shake-btn hidden" id="shakeBtn" type="button">📱 スマホをふって あそぶ</button>
   <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>
-  <p class="credit">こえ：VOICEVOX:ずんだもん</p>
+  <p class="credit">こえ：VOICEVOX:ずんだもん / VOICEVOX:四国めたん</p>
 </footer>
 
-<!-- ハプニングカード -->
-<div class="modal hidden" id="cardModal" role="dialog" aria-label="ハプニングカード">
+<!-- おたのしみカード -->
+<div class="modal hidden" id="cardModal" role="dialog" aria-label="おたのしみカード">
   <div class="card" id="card">
     <div class="card-back">？</div>
     <div class="card-front">
-      <div class="card-title">ハプニング！</div>
+      <div class="card-title">おたのしみ カード</div>
       <div class="card-icon" id="cardIcon"></div>
       <p class="card-text" id="cardText" aria-live="polite"></p>
       <div class="card-game" id="cardGame"></div>
     </div>
   </div>
-  <button class="pill hidden" id="cardClose" type="button">わかったのだ！</button>
+  <button class="pill hidden" id="cardClose" type="button">おわる</button>
 </div>
 
 <!-- せってい -->
 <div class="modal hidden" id="setModal" role="dialog" aria-label="せってい">
   <div class="sheet">
     <h2>せってい</h2>
-    <h3>ずんだもんの こえ</h3>
+    <h3>しゃべる ひと</h3>
     <div class="seg" data-set="voice">
-      <button type="button" data-v="on">あり</button><button type="button" data-v="off">なし</button>
+      <button type="button" data-v="duo">ふたり</button><button type="button" data-v="z">ずんだもん</button><button type="button" data-v="m">めたん</button><button type="button" data-v="none">なし</button>
+    </div>
+    <h3>へんしんサイコロの でやすさ</h3>
+    <div class="seg" data-set="show">
+      <button type="button" data-v="few">すくなめ</button><button type="button" data-v="mid">ふつう</button><button type="button" data-v="max">まいかい</button>
     </div>
     <h3>じゅんばんの よびだし</h3>
     <div class="seg" data-set="players">
       <button type="button" data-v="0">なし</button><button type="button" data-v="2">2人</button><button type="button" data-v="3">3人</button><button type="button" data-v="4">4人</button><button type="button" data-v="5">5人</button><button type="button" data-v="6">6人</button>
     </div>
-    <p>「つぎは あかの ばんなのだ！」と よんでくれます</p>
-    <h3>ハプニングが かってに おきる</h3>
-    <div class="seg" data-set="auto">
-      <button type="button" data-v="off">なし</button><button type="button" data-v="on">ときどき</button>
+    <h3>スマホを ふって ころがす</h3>
+    <p id="motionText"></p>
+    <div class="meter"><i id="meterFill"></i></div>
+    <button class="pill small hidden" id="motionBtn" type="button">📱 つかえるように する</button>
+    <div class="seg" data-set="sens">
+      <button type="button" data-v="soft">かるく</button><button type="button" data-v="mid">ふつう</button><button type="button" data-v="hard">つよく</button>
     </div>
-    <p>「なし」でも 🃏 を おせば いつでも ひけます</p>
     <button class="pill" id="setClose" type="button">とじる</button>
   </div>
 </div>
 
-<script src="voice/voice.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<!-- サイコロずかん -->
+<div class="modal hidden" id="zukanModal" role="dialog" aria-label="サイコロずかん">
+  <div class="sheet">
+    <h2>📖 サイコロずかん</h2>
+    <p id="zukanCount"></p>
+    <p>タップした サイコロが つぎに でるよ</p>
+    <div class="dex-grid" id="zukanList"></div>
+    <button class="pill" id="zukanClose" type="button">とじる</button>
+  </div>
+</div>
+
+<script src="voice/voice.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
