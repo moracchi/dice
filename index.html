@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -22,12 +22,17 @@
 
 <header class="top">
   <h1 class="logo">すごろく<span>サイコロ</span></h1>
+  <button class="icon-btn" id="setBtn" type="button" aria-label="せってい">⚙️</button>
   <button class="icon-btn" id="soundBtn" type="button" aria-label="音のオンオフ">
     <span id="soundIcon">🔊</span>
   </button>
 </header>
 
 <main class="stage" id="stage">
+  <button class="turn hidden" id="turnBtn" type="button" aria-label="つぎの人に送る">
+    <i></i><span id="turnName"></span>
+  </button>
+
   <div class="dice-area">
     <div class="aura" id="aura"></div>
     <div class="cube-wrap" id="cubeWrap">
@@ -38,20 +43,90 @@
 
   <div class="result" id="result">
     <div class="result-num" id="resultNum">?</div>
-    <div class="result-msg" id="resultMsg">サイコロを ころがそう！</div>
-    <div class="count" id="count" aria-hidden="true"></div>
+    <div class="result-msg" id="resultMsg" aria-live="polite">サイコロを ころがすのだ！</div>
+  </div>
+
+  <!-- 出た目のぶんだけ コマが進む ミニすごろく -->
+  <div class="track" id="track">
+    <span class="tile start"></span>
+    <span class="tile" id="tile1">1</span><span class="tile" id="tile2">2</span><span class="tile" id="tile3">3</span>
+    <span class="tile" id="tile4">4</span><span class="tile" id="tile5">5</span><span class="tile" id="tile6">6</span>
+    <button class="pawn-btn" id="pawnBtn" type="button" aria-label="コマを つつく">
+      <svg class="pawn" id="pawn" viewBox="0 0 60 78" aria-hidden="true">
+        <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
+        <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
+        <circle class="body" cx="30" cy="23" r="20"/>
+        <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
+        <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
+        <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
+        <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
+        <ellipse class="mouth" id="pawnMouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+      </svg>
+      <span class="zzz">z<b>z</b></span>
+    </button>
   </div>
 </main>
 
 <footer class="bottom">
-  <button class="roll-btn" id="rollBtn" type="button">
-    <span class="charge-fill" id="chargeFill"></span>
-    <span class="roll-btn-label" id="rollLabel">ころがす！</span>
-  </button>
+  <div class="guess" role="group" aria-label="でる かずを よそう">
+    <span class="guess-label">よそう</span>
+    <button class="guess-btn" type="button" data-n="1" aria-label="1を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4.2"/></svg></button>
+    <button class="guess-btn" type="button" data-n="2" aria-label="2を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
+    <button class="guess-btn" type="button" data-n="3" aria-label="3を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="16" cy="16" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
+    <button class="guess-btn" type="button" data-n="4" aria-label="4を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
+    <button class="guess-btn" type="button" data-n="5" aria-label="5を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="16" cy="16" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
+    <button class="guess-btn" type="button" data-n="6" aria-label="6を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="8" cy="16" r="2.9"/><circle cx="24" cy="16" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
+    <span class="stars" id="stars">⭐0</span>
+  </div>
+  <div class="actions">
+    <button class="card-btn" id="cardBtn" type="button" aria-label="ハプニングカードを ひく">🃏<small>ハプニング</small></button>
+    <button class="roll-btn" id="rollBtn" type="button">
+      <span class="charge-fill" id="chargeFill"></span>
+      <span class="roll-btn-label" id="rollLabel">ころがす！</span>
+    </button>
+  </div>
   <button class="shake-btn hidden" id="shakeBtn" type="button">📱 スマホをふって あそぶ</button>
   <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>
+  <p class="credit">こえ：VOICEVOX:ずんだもん</p>
 </footer>
 
-<script src="app.js"></script>
+<!-- ハプニングカード -->
+<div class="modal hidden" id="cardModal" role="dialog" aria-label="ハプニングカード">
+  <div class="card" id="card">
+    <div class="card-back">？</div>
+    <div class="card-front">
+      <div class="card-title">ハプニング！</div>
+      <div class="card-icon" id="cardIcon"></div>
+      <p class="card-text" id="cardText" aria-live="polite"></p>
+      <div class="card-game" id="cardGame"></div>
+    </div>
+  </div>
+  <button class="pill hidden" id="cardClose" type="button">わかったのだ！</button>
+</div>
+
+<!-- せってい -->
+<div class="modal hidden" id="setModal" role="dialog" aria-label="せってい">
+  <div class="sheet">
+    <h2>せってい</h2>
+    <h3>ずんだもんの こえ</h3>
+    <div class="seg" data-set="voice">
+      <button type="button" data-v="on">あり</button><button type="button" data-v="off">なし</button>
+    </div>
+    <h3>じゅんばんの よびだし</h3>
+    <div class="seg" data-set="players">
+      <button type="button" data-v="0">なし</button><button type="button" data-v="2">2人</button><button type="button" data-v="3">3人</button><button type="button" data-v="4">4人</button><button type="button" data-v="5">5人</button><button type="button" data-v="6">6人</button>
+    </div>
+    <p>「つぎは あかの ばんなのだ！」と よんでくれます</p>
+    <h3>ハプニングが かってに おきる</h3>
+    <div class="seg" data-set="auto">
+      <button type="button" data-v="off">なし</button><button type="button" data-v="on">ときどき</button>
+    </div>
+    <p>「なし」でも 🃏 を おせば いつでも ひけます</p>
+    <button class="pill" id="setClose" type="button">とじる</button>
+  </div>
+</div>
+
+<script src="voice/voice.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

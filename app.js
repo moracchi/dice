@@ -1,9 +1,16 @@
 /* =========================================================
    すごろく サイコロ
    - 3Dサイコロ / タップ＆シェイク / 出目ごとの演出＆効果音
+   - ずんだもんの声（VOICEVOX:ずんだもん。voice/ フォルダ）
    ========================================================= */
 (() => {
   'use strict';
+
+  /* 端末への保存（プライベートブラウズなどで使えなくても 止まらないように） */
+  const store = {
+    get(k) { try { return localStorage.getItem('dice.' + k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem('dice.' + k, v); } catch (e) { } }
+  };
 
   /* ---------------------------------------------------------
      1. 出目ごとのテーマ（色・メッセージ・音・演出）
@@ -91,11 +98,17 @@
   const CHARGE_MAX = 1300;   // 長押しでMAXになるまでの時間(ms)
   const TAP_MIN = 170;       // これより短い長押しは「ふつうのタップ」扱い(ms)
   const TAP_POWER = 0.3;     // ふつうのタップのときの強さ(0〜1)
-  const COUNT_START = 0.85;  // 「ピッ」を数えはじめる時間(秒)
-  const COUNT_GAP = 0.23;    // 「ピッ」の間隔(秒)
+  const COUNT_START = 0.85;  // 声なしのとき：「ピッ」を数えはじめる時間(秒)
+  const COUNT_GAP = 0.23;    // 声なしのとき：「ピッ」の間隔(秒)
+  const VOICE_GAP = 0.42;    // 声ありのとき：「いち、に、さん」の間隔(秒)
 
   /* にじいろサイコロ（レア演出）が出る確率。1/30 = 約3.3% */
   const RAINBOW_CHANCE = 1 / 30;
+  /* そのほかのレアなサイコロ。どれも見ためだけで、出る目の確率は変わらない */
+  const MOCHI_CHANCE = 1 / 14;  // ずんだもち サイコロ
+  const GIANT_CHANCE = 1 / 14;  // きょだい サイコロ
+  const FAKE_CHANCE = 1 / 7;    // 「…と、みせかけて〜！」（小さい目 → 大きい目 にだけ転ぶ）
+  const HAPPENING_CHANCE = 1 / 5; // ハプニングじどう「ときどき」のとき
   const RAINBOW = {
     msg: 'にじいろ ボーナス！ もういちど ふれるよ！',
     vibe: [70, 50, 70, 50, 70, 50, 260]
@@ -106,7 +119,7 @@
   --------------------------------------------------------- */
   const Sound = {
     ctx: null, master: null, noiseBuf: null, fxBus: null, _charge: null,
-    muted: localStorage.getItem('dice.sound') === 'off',
+    muted: store.get('sound') === 'off',
 
     init() {
       if (this.ctx) return;
@@ -121,12 +134,13 @@
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        Voice.attach(this.ctx);
       } catch (e) { this.ctx = null; }
     },
 
     unlock() {
       this.init();
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx && this.ctx.state !== 'running') this.ctx.resume();
     },
 
     get t() { return this.ctx ? this.ctx.currentTime : 0; },
@@ -234,18 +248,18 @@
     },
 
     /* 出た目のぶんだけ「ピッ、ピッ…」と数える（最後にポン） */
-    count(n, sparkle) {
+    count(n, sparkle, start, gap) {
       if (!this.on) return;
       const bus = this.fxBus;
       const SEMI = [0, 2, 4, 5, 7, 9];
       for (let i = 0; i < n; i++) {
         const f = 523.25 * Math.pow(2, SEMI[i] / 12);
-        const at = COUNT_START + i * COUNT_GAP;
+        const at = start + i * gap;
         this.tone({ f, at, d: 0.13, type: 'sine', g: 0.24, bus });
         if (sparkle) this.tone({ f: f * 2, at, d: 0.1, type: 'triangle', g: 0.08, bus });
       }
       this.tone({
-        f: 1046.5, at: COUNT_START + n * COUNT_GAP,
+        f: 1046.5, at: start + n * gap,
         d: 0.36, type: 'triangle', g: 0.26, bus
       });
     },
@@ -315,9 +329,138 @@
       this.noise({ d: 0.55, g: 0.13, f: 3200, f2: 700, q: 0.8, bus });
     },
 
+    /* もちサイコロの「ぼよん」 */
+    boing(p) {
+      this.tone({ f: 150, d: 0.32, type: 'sine', g: 0.34 * p + 0.06, glide: 430 });
+      this.noise({ d: 0.09, g: 0.09 * p, f: 700, f2: 250, q: 0.8 });
+    },
+
+    /* きょだいサイコロの「ズシーン」 */
+    quake(p) {
+      this.tone({ f: 110, d: 0.7, type: 'sine', g: 0.55 * p, glide: 34 });
+      this.noise({ d: 0.6, g: 0.3 * p, f: 240, f2: 60, q: 0.5 });
+    },
+
+    /* コマが ぴょんと はねる */
+    hop() { this.tone({ f: 420, d: 0.12, type: 'sine', g: 0.1, glide: 880 }); },
+
+    /* カードを ひく・めくる */
+    flip() {
+      this.noise({ d: 0.16, g: 0.16, f: 900, f2: 4200, q: 0.8 });
+      this.tone({ f: 1318, at: 0.12, d: 0.3, type: 'triangle', g: 0.14 });
+    },
+
+    drum(sec) {
+      const n = Math.round(sec * 22);
+      for (let i = 0; i < n; i++) this.noise({ at: i * sec / n, d: 0.05, g: 0.04 + 0.09 * i / n, f: 210, q: 1 });
+    },
+
+    fanfare() {
+      [784, 1046, 1318, 1568].forEach((f, i) =>
+        this.tone({ f, at: i * 0.08, d: 0.3, type: 'square', g: 0.07 }));
+    },
+
+    sad() { this.tone({ f: 420, d: 0.55, type: 'triangle', g: 0.16, glide: 170 }); },
+
     click() {
       if (!this.on) return;
       this.tone({ f: 880, d: 0.07, type: 'triangle', g: 0.16 });
+    }
+  };
+
+  /* ---------------------------------------------------------
+     2.5 ずんだもんの声
+     voice/voice.mp3 に全部のセリフが1本で入っていて、
+     voice/voice.js の表（はじまり・長さ・字幕）を見て 切り出して鳴らす。
+     声が読みこめなくても、字幕と効果音だけで そのまま遊べる
+  --------------------------------------------------------- */
+  const LINES = window.ZUNDA || {};
+  const Voice = {
+    on: store.get('voice') !== 'off',
+    buf: null, raw: null, shift: 0, ctx: null, bus: null, ana: null, wave: null,
+    live: [], endAt: 0,
+
+    get ready() { return Sound.on && this.on && !!this.buf; },
+
+    load() {
+      if (!window.ZUNDA || !window.fetch) return;
+      fetch('voice/voice.mp3?v=' + window.ZUNDA_V)
+        .then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(raw => {
+          this.raw = raw;
+          const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          let oc = null;
+          try { oc = new OC(1, 1, 24000); } catch (e) { }
+          this.decode(oc || this.ctx);
+        })
+        .catch(() => { });
+    },
+
+    decode(ctx) {
+      if (!ctx || !this.raw || this.buf) return;
+      const done = buf => { this.locate(buf); this.buf = buf; this.raw = null; };
+      const fail = () => { if (ctx !== this.ctx) this.decode(this.ctx); };
+      try {
+        const p = ctx.decodeAudioData(this.raw.slice(0), done, fail);
+        if (p && p.catch) p.catch(() => { });
+      } catch (e) { fail(); }
+    },
+
+    /* MP3は端末によって先頭が少しずれるので、0.1秒の位置に入れた目印の音を探して直す */
+    locate(buf) {
+      const d = buf.getChannelData(0), end = Math.min(d.length, buf.sampleRate * 0.35);
+      for (let i = 0; i < end; i++) {
+        if (Math.abs(d[i]) > 0.25) { this.shift = i / buf.sampleRate - 0.1; return; }
+      }
+    },
+
+    attach(ctx) {
+      this.ctx = ctx;
+      this.ana = ctx.createAnalyser();
+      this.ana.fftSize = 512;
+      this.wave = new Uint8Array(512);
+      this.bus = ctx.createGain();
+      this.bus.gain.value = 1.25;
+      this.bus.connect(this.ana);
+      this.ana.connect(ctx.destination);
+      this.decode(ctx);
+    },
+
+    play(key, at = 0) {
+      const v = LINES[key];
+      if (!this.ready || !v) return;
+      const t0 = this.ctx.currentTime + at;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buf;
+      src.connect(this.bus);
+      src.start(t0, Math.max(0, v[0] + this.shift), v[1]);
+      this.live.push(src);
+      src.onended = () => { this.live = this.live.filter(s => s !== src); };
+      // しゃべっている間は 効果音を小さくする
+      const g = Sound.master.gain;
+      g.setTargetAtTime(0.42, t0, 0.03);
+      g.setTargetAtTime(0.85, t0 + v[1], 0.1);
+      this.endAt = Math.max(this.endAt, t0 + v[1]);
+      Pawn.talk();
+    },
+
+    stop() {
+      if (!this.ctx) return;
+      this.live.forEach(s => { try { s.stop(); } catch (e) { } });
+      this.live = [];
+      this.endAt = 0;
+      const g = Sound.master.gain;
+      g.cancelScheduledValues(0);
+      g.setTargetAtTime(0.85, this.ctx.currentTime, 0.03);
+    },
+
+    /* いまの声の大きさ 0〜1（コマの口パク用） */
+    level() {
+      if (!this.ana) return 0;
+      this.ana.getByteTimeDomainData(this.wave);
+      let m = 0;
+      for (const x of this.wave) m = Math.max(m, Math.abs(x - 128));
+      return Math.min(1, m / 60);
     }
   };
 
@@ -680,7 +823,7 @@
   const resultEl = $('result'), numEl = $('resultNum'), msgEl = $('resultMsg');
   const rollBtn = $('rollBtn'), shakeBtn = $('shakeBtn'), hintEl = $('hint');
   const chargeFill = $('chargeFill'), rollLabel = $('rollLabel');
-  const countEl = $('count'), auraEl = $('aura');
+  const auraEl = $('aura'), trackEl = $('track'), pawnEl = $('pawn');
   const soundBtn = $('soundBtn'), soundIcon = $('soundIcon');
   const flashEl = $('flash'), stage = $('stage');
 
@@ -722,16 +865,23 @@
 
   /* --- 状態 --- */
   let rolling = false;
+  let locked = false;       // ハプニングカードが出るまでの待ち
+  let modal = null;         // ひらいている画面（せってい・カード）
   let curX = -22, curY = -28, curZ = 0;
   let flickerTimer = null;
   let rollCount = 0;
+  let lastValue = 0, streak = 0;
+  let guess = 0, stars = 0;
 
+  const rnd = n => Math.floor(Math.random() * n);
   const easeOut = t => 1 - Math.pow(1 - t, 3.2);
 
-  // 山なりのジャンプ（バウンド付き）
+  // 山なりのジャンプ（バウンド付き） [はじまり, おわり, 高さ]
   const ARCS = [[0, 0.50, 1], [0.50, 0.76, 0.26], [0.76, 0.92, 0.07], [0.92, 1, 0]];
-  function jumpHeight(t) {
-    for (const [s, e, peak] of ARCS) {
+  const MOCHI_ARCS = [[0, 0.30, 1], [0.30, 0.53, 0.6], [0.53, 0.70, 0.34],
+    [0.70, 0.83, 0.18], [0.83, 0.93, 0.08], [0.93, 1, 0]];
+  function jumpHeight(arcs, t) {
+    for (const [s, e, peak] of arcs) {
       if (t >= s && t <= e) {
         const u = (t - s) / (e - s);
         return peak * 4 * u * (1 - u);
@@ -768,62 +918,179 @@
     if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { } }
   }
 
+  function quakeScreen() {
+    replay(document.body, 'shaking');
+    setTimeout(() => document.body.classList.remove('shaking'), 450);
+  }
+
+  /* --- しゃべる・あとでやる ---
+     later() の予約は、つぎに ころがすと まとめて取り消される */
+  let timers = [];
+  let showUntil = 0;        // 結果はっぴょうが終わる時刻(ms)。それまでは ほかのおしゃべりで割りこまない
+
+  function later(fn, sec) { timers.push(setTimeout(fn, sec * 1000)); }
+
+  function hush() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    showUntil = 0;
+    Voice.stop();
+  }
+
+  function setMsg(text) {
+    msgEl.textContent = text;
+    replay(msgEl, 'pop');
+  }
+
+  // セリフを at 秒後に言う（字幕も出す）。声の長さを返す
+  function say(key, at = 0) {
+    const v = LINES[key];
+    if (!v) return 0;
+    Voice.play(key, at);
+    if (at > 0) later(() => setMsg(v[2]), at); else setMsg(v[2]);
+    return v[1];
+  }
+
+  // 同じセリフが つづかないように えらぶ
+  const lastPick = {};
+  function pick(name, keys) {
+    let k = keys[rnd(keys.length)];
+    if (k === lastPick[name]) k = keys[(keys.indexOf(k) + 1) % keys.length];
+    return (lastPick[name] = k);
+  }
+
+  /* --- コマ（しゃべって、数にあわせて進む） --- */
+  const Pawn = {
+    mouth: $('pawnMouth'), raf: 0,
+
+    go(i) {
+      trackEl.style.setProperty('--i', i);
+      for (let n = 1; n <= 6; n++) $('tile' + n).classList.toggle('lit', n <= i);
+    },
+    hop() { replay(pawnEl, 'hop'); },
+    sleep(on) { pawnEl.classList.toggle('sleep', on); },
+
+    talk() {
+      if (this.raf) return;
+      const loop = () => {
+        const speaking = Voice.ctx && Voice.ctx.currentTime < Voice.endAt;
+        const q = speaking ? Voice.level() : 0;
+        this.mouth.setAttribute('ry', (1.6 + q * 5.4).toFixed(1));
+        this.raf = speaking ? requestAnimationFrame(loop) : 0;
+      };
+      this.raf = requestAnimationFrame(loop);
+    }
+  };
+
+  /* --- お正月・年末 --- */
+  function season() {
+    const d = new Date(), m = d.getMonth() + 1, day = d.getDate();
+    if (m === 1 && day <= 7) return 'ny';
+    if (m === 12 && day >= 28) return 'eve';
+    return '';
+  }
+
   /* --- ころがす（power = 長押しの強さ 0〜1） --- */
-  function roll(power) {
-    if (rolling) return;
+  const GO = ['go1', 'go2', 'go3', 'go4', 'go5', 'go6', 'go7', 'go8'];
+
+  function roll(power, opening) {
+    if (rolling || locked || modal) return;
+    passTurn();
     rolling = true;
+    hush();
+    awake();
     Sound.unlock();
     Sound.newFxBus();
 
     const p = Math.max(0, Math.min(1, power === undefined ? TAP_POWER : power));
 
-    // 出目そのものは長押しの強さに関係なく、いつでも 1〜6 が同じ確率
+    // 出目そのものは長押しの強さや演出に関係なく、いつでも 1〜6 が同じ確率
     const value = 1 + Math.floor(Math.random() * 6);
-    const theme = THEMES[value];
     const rainbow = Math.random() < RAINBOW_CHANCE;
+    let special = rainbow ? 'rainbow' : '';
+    if (!rainbow) {
+      const r = Math.random();
+      if (r < MOCHI_CHANCE) special = 'mochi';
+      else if (r < MOCHI_CHANCE + GIANT_CHANCE) special = 'giant';
+      else if (r < MOCHI_CHANCE + GIANT_CHANCE + FAKE_CHANCE && value > 1) special = 'fake';
+    }
 
     rollBtn.disabled = true;
     resultEl.classList.add('rolling');
-    msgEl.textContent = 'ころころころ…';
     msgEl.classList.remove('rainbow-msg');
-    numEl.textContent = '?';
     numEl.classList.remove('rainbow-text');
-    countEl.innerHTML = '';
+    Pawn.go(0);
 
-    cube.classList.toggle('rainbow', rainbow);
-    auraEl.classList.toggle('on', rainbow);
+    // その年さいしょの1回（1/1〜1/7）だけ、ごあいさつしてから投げる
+    const year = String(new Date().getFullYear());
+    const first = season() === 'ny' && store.get('ny') !== year;
+    let wait = 0;
+    if (first) {
+      store.set('ny', year);
+      say('ny_roll');
+      if (Voice.ready) wait = 2300;
+    } else {
+      say(special === 'rainbow' ? 'rainbow_roll'
+        : special === 'mochi' || special === 'giant' ? special
+          : opening || pick('go', GO));
+    }
 
-    // 数字をパラパラ切り替えてドキドキ演出
-    clearInterval(flickerTimer);
-    flickerTimer = setInterval(() => {
-      numEl.textContent = 1 + Math.floor(Math.random() * 6);
-    }, 75);
+    const start = () => {
+      cubeWrap.classList.remove('charging');
+      cube.classList.toggle('rainbow', rainbow);
+      cube.classList.toggle('mochi', special === 'mochi');
+      auraEl.classList.toggle('on', rainbow);
+
+      // 数字をパラパラ切り替えてドキドキ演出
+      numEl.textContent = '?';
+      clearInterval(flickerTimer);
+      flickerTimer = setInterval(() => { numEl.textContent = 1 + rnd(6); }, 75);
+
+      const end = () => finish(value, special, first);
+      if (special === 'fake') {
+        // いちど 小さい目で止まって、ほんとうの目へ コロンと転ぶ
+        const lows = [];
+        for (let n = 1; n < value; n++) if (n !== 7 - value) lows.push(n);
+        const fake = lows[rnd(lows.length)];
+        throwDice(fake, p, '', () => tip(fake, value, end));
+      } else {
+        throwDice(value, p, special, end);
+      }
+    };
+    if (wait) { cubeWrap.classList.add('charging'); setTimeout(start, wait); } else start();
+  }
+
+  function throwDice(face, p, special, done) {
+    const mochi = special === 'mochi', giant = special === 'giant';
+    const arcs = mochi ? MOCHI_ARCS : ARCS;
 
     // 長く溜めるほど、長く高く飛んで、よく回る
-    const DUR = 1250 + 950 * p;
-    const startX = curX, startY = curY, startZ = curZ;
-    const [bx, by] = BASE[value];
-    const extra = Math.round(p * 2);
-    const targetX = reach(startX, bx, 2 + extra + Math.floor(Math.random() * 2));
-    const targetY = reach(startY, by, 3 + extra + Math.floor(Math.random() * 2));
-    const targetZ = reach(startZ, 0, 1 + Math.floor(Math.random() * 2));
+    let DUR = 1250 + 950 * p;
+    if (mochi) DUR = Math.max(DUR, 2700);
+    if (giant) DUR = Math.max(DUR, 2200);
+    if (special === 'rainbow') DUR = Math.max(DUR, 1700);
 
-    const throwH = Math.min(window.innerHeight * (0.14 + 0.11 * p), 95 + 75 * p);
+    const startX = curX, startY = curY, startZ = curZ;
+    const [bx, by] = BASE[face];
+    const extra = Math.round(p * 2);
+    const targetX = reach(startX, bx, 2 + extra + rnd(2));
+    const targetY = reach(startY, by, 3 + extra + rnd(2));
+    const targetZ = reach(startZ, 0, 1 + rnd(2));
+
+    const throwH = Math.min(window.innerHeight * (0.14 + 0.11 * p), 95 + 75 * p) * (giant ? 0.35 : 1);
     const sideX = (Math.random() < 0.5 ? -1 : 1) *
       Math.min(window.innerWidth * (0.1 + 0.1 * p), 50 + 45 * p);
 
     Sound.rattle(DUR / 1000);
-    if (rainbow) Sound.rainbowRoll(DUR / 1000);
+    if (special === 'rainbow') Sound.rainbowRoll(DUR / 1000);
     vibrate([12, 40, 12, 40, 12, 40, 18 + 20 * p]);
 
-    const impacts = [0.50, 0.76, 0.92];
     let nextImpact = 0;
-    let lastImpactAt = -999;
-
+    let lastImpactAt = -999, lastPower = 0;
     const t0 = performance.now();
 
     function frame(now) {
-      const raw = Math.min(1, (now - t0) / DUR);
+      const raw = Math.max(0, Math.min(1, (now - t0) / DUR));
       const e = easeOut(raw);
 
       curX = startX + (targetX - startX) * e;
@@ -832,21 +1099,25 @@
       cube.style.transform =
         'rotateX(' + curX + 'deg) rotateY(' + curY + 'deg) rotateZ(' + curZ + 'deg)';
 
-      const h = jumpHeight(raw) * throwH;
+      const h = jumpHeight(arcs, raw) * throwH;
       const x = sideX * (1 - e);
 
       // 着地の瞬間にスカッシュ
-      if (nextImpact < impacts.length && raw >= impacts[nextImpact]) {
-        const power = [1, 0.5, 0.28][nextImpact] * (0.85 + 0.4 * p);
-        Sound.land(power);
-        if (nextImpact === 0) vibrate(Math.round(16 + 26 * p));
+      if (nextImpact < arcs.length - 1 && raw >= arcs[nextImpact][1]) {
+        const hit = Math.sqrt(arcs[nextImpact][2]) * (0.85 + 0.4 * p);
+        if (mochi) Sound.boing(hit);
+        else if (giant) { Sound.quake(hit); if (nextImpact < 2) quakeScreen(); }
+        else Sound.land(hit);
+        if (nextImpact === 0) vibrate(giant ? [120, 30, 60] : Math.round(16 + 26 * p));
         lastImpactAt = now;
+        lastPower = mochi ? 0.62 * Math.sqrt(arcs[nextImpact][2]) : 0.24;
         nextImpact++;
       }
-      const u = Math.min(1, (now - lastImpactAt) / 120);
-      const amp = 0.24 * (1 - u) * Math.cos(u * Math.PI * 2.2);
-      const sy = 1 - amp;
-      const sx = 1 + amp * 0.55;
+      const u = Math.min(1, (now - lastImpactAt) / (mochi ? 260 : 120));
+      const amp = lastPower * (1 - u) * Math.cos(u * Math.PI * 2.2);
+      const big = giant ? 1 + 0.7 * Math.min(1, raw / 0.2) * Math.min(1, (1 - raw) / 0.1) : 1;
+      const sy = (1 - amp) * big;
+      const sx = (1 + amp * 0.55) * big;
 
       cubeWrap.style.transform =
         'translate3d(' + x.toFixed(2) + 'px,' + (-h).toFixed(2) + 'px,0) scale(' +
@@ -854,114 +1125,476 @@
 
       const k = h / throwH;
       shadowEl.style.transform =
-        'translateX(' + (x * 0.8).toFixed(2) + 'px) scale(' + (1 - k * 0.42).toFixed(3) + ')';
+        'translateX(' + (x * 0.8).toFixed(2) + 'px) scale(' + ((1 - k * 0.42) * big).toFixed(3) + ')';
       shadowEl.style.opacity = (1 - k * 0.55).toFixed(3);
 
       if (raw < 1) requestAnimationFrame(frame);
-      else finish(value, theme, rainbow);
+      else { settle(); done(); }
     }
     requestAnimationFrame(frame);
   }
 
-  function finish(value, theme, rainbow) {
+  function settle() {
     curX = ((curX % 360) + 360) % 360;
     curY = ((curY % 360) + 360) % 360;
     curZ = ((curZ % 360) + 360) % 360;
-
-    clearInterval(flickerTimer);
     cubeWrap.style.transform = 'translate3d(0,0,0) scale(1,1)';
     shadowEl.style.transform = 'translateX(0) scale(1)';
     shadowEl.style.opacity = '1';
+  }
+
+  /* 「…と、みせかけて〜！」 */
+  function tip(from, to, done) {
+    clearInterval(flickerTimer);
+    numEl.textContent = from;
+    setMsg('…あれ？');
+    const near = (a, b) => b + 360 * Math.round((a - b) / 360);
+    const sx = curX, sy = curY;
+    const tx = near(sx, BASE[to][0]), ty = near(sy, BASE[to][1]);
+    const D = 520;
+
+    setTimeout(() => {
+      say('fake');
+      cubeWrap.classList.add('charging');
+      cubeWrap.style.setProperty('--cq', 2);
+    }, 550);
+    setTimeout(() => {
+      cubeWrap.classList.remove('charging');
+      cubeWrap.style.removeProperty('--cq');
+      numEl.textContent = '?';
+      Sound.hop();
+      const t0 = performance.now();
+      const H = Math.min(80, window.innerHeight * 0.1);
+      const frame = now => {
+        const raw = Math.max(0, Math.min(1, (now - t0) / D));
+        const e = raw * raw * (3 - 2 * raw);
+        curX = sx + (tx - sx) * e;
+        curY = sy + (ty - sy) * e;
+        cube.style.transform = 'rotateX(' + curX + 'deg) rotateY(' + curY + 'deg) rotateZ(' + curZ + 'deg)';
+        cubeWrap.style.transform = 'translate3d(0,' + (-H * 4 * raw * (1 - raw)).toFixed(1) + 'px,0)';
+        if (raw < 1) requestAnimationFrame(frame);
+        else { Sound.land(1); settle(); done(); }
+      };
+      requestAnimationFrame(frame);
+    }, 1650);
+  }
+
+  /* 出た目に あわせた セリフ */
+  const TALK = {
+    1: ['r1a', 'r1b', 'r1c', 'r1d'], 2: ['r2a', 'r2b', 'r2c'], 3: ['r3a', 'r3b', 'r3c'],
+    4: ['r4a', 'r4b', 'r4c'], 5: ['r5a', 'r5b', 'r5c'], 6: ['r6a', 'r6b', 'r6c', 'r6d']
+  };
+
+  function finish(value, special, first) {
+    const theme = THEMES[value];
+    const rainbow = special === 'rainbow';
+    streak = value === lastValue ? streak + 1 : 1;
+    lastValue = value;
+    const hit = guess === value;
+    const near = guess && Math.abs(guess - value) === 1;
+
+    clearInterval(flickerTimer);
     resultEl.classList.remove('rolling');
     setTheme(value);
-
     numEl.textContent = value;
     numEl.classList.toggle('rainbow-text', rainbow);
-    msgEl.textContent = rainbow ? RAINBOW.msg : theme.msg;
     msgEl.classList.toggle('rainbow-msg', rainbow);
     replay(numEl, 'pop');
-    replay(msgEl, 'pop');
+
+    const line = rainbow ? 'rainbow'
+      : hit ? pick('hit', ['hit1', 'hit2'])
+        : streak >= 3 ? 'triple'
+          : streak === 2 ? (value === 1 ? 'twice1' : 'twice')
+            : near ? 'near'
+              : pick('r' + value, TALK[value]);
 
     // サイコロの位置（演出の発生点）
     const r = cube.getBoundingClientRect();
     const origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 
-    setTimeout(() => {
+    later(() => {
       Sound.jingle(theme);
       FX.celebrate(value, theme, origin);
       if (value === 6) replay(flashEl, 'on');
-
+      if (rainbow || hit || streak >= 3 || first) FX.celebrate(6, THEMES[6], origin);
       if (rainbow) {
-        FX.celebrate(6, THEMES[6], origin);
         Sound.rainbowHit();
         replay(flashEl, 'on');
         vibrate(RAINBOW.vibe);
       } else {
         vibrate(theme.vibe);
       }
+    }, 0.09);
 
-      // 出た目のぶんだけ「ピッ、ピッ…」と数える
-      countEl.innerHTML = '';
-      for (let i = 0; i < value; i++) {
-        const dot = document.createElement('i');
-        dot.style.animationDelay = (COUNT_START + i * COUNT_GAP) + 's';
-        countEl.appendChild(dot);
-      }
-      Sound.count(value, rainbow);
-    }, 90);
+    // セリフ → 出た目のぶんだけ「いち、に、さん…」とコマが進む
+    const talk = Voice.ready;
+    const len = say(line, talk ? 0.2 : 0);
+    if (!LINES[line]) setMsg(rainbow ? RAINBOW.msg : theme.msg);   // セリフの表が読めないときの予備
+    const start = talk ? 0.2 + len + 0.12 : COUNT_START;
+    const gap = talk ? VOICE_GAP : COUNT_GAP;
+    for (let i = 1; i <= value; i++) {
+      const at = start + (i - 1) * gap;
+      Voice.play('n' + i, at);
+      later(() => { Pawn.go(i); Pawn.hop(); }, at);
+    }
+    Sound.count(value, rainbow, start, gap);
+    let end = start + value * gap + 0.35;
+
+    // よそうの こたえあわせ
+    if (hit) { stars++; $('stars').textContent = '⭐' + stars; replay($('stars'), 'pop'); }
+    setGuess(0);
 
     rolling = false;
     rollBtn.disabled = false;
     rollLabel.textContent = rainbow ? 'もういちど ころがす！' : 'ころがす！';
     rollCount++;
+    lastRoller = turn;
+
+    if (!rainbow && autoCard && Math.random() < HAPPENING_CHANCE) {
+      locked = true;
+      rollBtn.disabled = true;
+      later(() => { locked = false; rollBtn.disabled = false; drawCard(true); }, end);
+    } else if (!rainbow && players) {
+      later(nextTurn, end);
+      end += 1.9;
+    }
+    showUntil = performance.now() + end * 1000;
+
     if (rainbow) {
       hintEl.textContent = '🌈 ラッキー！ もういちど ふっていいよ';
     } else {
       const tips = ['ボタンを ながおしすると もっと とぶよ！',
-        'がめんの まんなかを タップ しても ころがるよ'];
+        '「？」マスに とまったら 🃏 を ひいてみよう',
+        'でる かずを よそうして タップしてみよう',
+        'コマを つつくと しゃべるよ'];
       if (shakeReady) tips.push('スマホを ふっても ころがるよ！');
       hintEl.textContent = tips[rollCount % tips.length];
     }
   }
 
   /* ---------------------------------------------------------
-     5. 操作（タップ / シェイク / 音のON・OFF）
+     5. よそう・じゅんばん・コマの おしゃべり
+  --------------------------------------------------------- */
+  /* --- よそう --- */
+  function setGuess(n) {
+    guess = n;
+    document.querySelectorAll('.guess-btn').forEach(b => {
+      const on = +b.dataset.n === n;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+  document.querySelectorAll('.guess-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (rolling || modal) return;
+      const n = +b.dataset.n;
+      Sound.unlock();
+      Sound.click();
+      setGuess(guess === n ? 0 : n);
+      if (guess) chat('g' + n); else resetIdle();
+    });
+  });
+
+  // 結果はっぴょうの じゃまをしない ひとこと
+  function chat(key) {
+    resetIdle();
+    if (rolling || charging || locked || performance.now() < showUntil) return false;
+    hush();
+    say(key);
+    return true;
+  }
+
+  /* --- じゅんばん --- */
+  const TEAMS = [['あか', '#ff5a5f'], ['あお', '#3f9dff'], ['きいろ', '#ffcf33'],
+    ['みどり', '#43c873'], ['ピンク', '#ff86cb'], ['むらさき', '#a874ff']];
+  let players = Math.min(6, Math.max(0, parseInt(store.get('players'), 10) || 0));
+  let turn = 0, lastRoller = 0;
+
+  function paintTurn() {
+    const el = $('turnBtn');
+    el.classList.toggle('hidden', !players);
+    const [name, color] = TEAMS[turn];
+    el.style.setProperty('--team', color);
+    $('turnName').textContent = name + 'の ばん';
+    pawnEl.style.setProperty('--pawn', players ? color : '#ff9d3c');
+  }
+  // 出た目を数えている途中で、まだ「つぎの ばん」に送っていないか
+  function turnOwed() {
+    return !!players && !rolling && performance.now() < showUntil && turn === lastRoller &&
+      !cube.classList.contains('rainbow');
+  }
+  // 数え終わる前に つぎの操作をしたときは、番だけ だまって送る
+  function passTurn() {
+    if (turnOwed()) { turn = (turn + 1) % players; paintTurn(); }
+  }
+  function nextTurn() {
+    turn = (turn + 1) % players;
+    paintTurn();
+    replay($('turnBtn'), 'pop');
+    say('t' + turn);
+  }
+  // ふだを タップすると、手動でも つぎの人に送れる
+  $('turnBtn').addEventListener('click', () => {
+    if (rolling || locked || modal) return;
+    Sound.unlock();
+    hush();
+    resetIdle();
+    nextTurn();
+  });
+
+  /* --- コマを つつく --- */
+  let pokes = 0, pokeAt = 0, greeted = false;
+  $('pawnBtn').addEventListener('click', () => {
+    Sound.unlock();
+    Sound.hop();
+    Pawn.hop();
+    const now = performance.now();
+    pokes = now - pokeAt < 2500 ? pokes + 1 : 1;
+    pokeAt = now;
+    const wasAsleep = pawnEl.classList.contains('sleep');
+    awake();
+    const h = new Date().getHours(), s = season();
+    if (wasAsleep) chat('wake');
+    else if (pokes >= 5) { pokes = 0; if (chat('poke5')) quakeScreen(); }
+    else if (!greeted) greeted = chat(s === 'ny' ? 'ny_poke' : 'hello');
+    else {
+      const keys = ['poke1', 'poke2', 'poke3', 'poke4'];
+      if (s) keys.push(s + '_poke');
+      if (h >= 21 || h < 5) keys.push('late');
+      chat(pick('poke', keys));
+    }
+  });
+
+  /* --- ほったらかしにすると、ぼやいて、ねる --- */
+  let idleTimers = [];
+  function resetIdle() {
+    idleTimers.forEach(clearTimeout);
+    idleTimers = [];
+    if (!rollCount) return;
+    const quiet = () => document.visibilityState !== 'visible' || modal || charging || rolling || locked;
+    idleTimers.push(setTimeout(() => {
+      if (quiet()) return;
+      hush(); say(pick('idle', ['idle1', 'idle2', 'idle3', 'idle4']));
+    }, 30000));
+    idleTimers.push(setTimeout(() => {
+      if (quiet()) return;
+      Pawn.sleep(true); hush(); say('sleep');
+    }, 75000));
+  }
+  function awake() { Pawn.sleep(false); resetIdle(); }
+
+  /* ---------------------------------------------------------
+     6. ハプニングカード
+     LINES の セリフが そのまま カードの文になる
+  --------------------------------------------------------- */
+  const CARDS = [
+    { key: 'c_fwd3', icon: '🚀' }, { key: 'c_back2', icon: '🍌' },
+    { key: 'c_again', icon: '🎲', again: true }, { key: 'c_all1', icon: '🎉' },
+    { key: 'c_swap', icon: '🔄' }, { key: 'c_last3', icon: '🐢' },
+    { key: 'c_rest', icon: '😴' }, { key: 'c_nanoda', icon: '💬' },
+    { key: 'c_face', icon: '🤪' }, { key: 'c_leg', icon: '🦩' },
+    { key: 'c_nama', icon: '🥚' }, { key: 'c_animal', icon: '🦁' },
+    { key: 'c_praise', icon: '💐' }, { key: 'c_high5', icon: '🙌' },
+    { key: 'c_robot', icon: '🤖' }, { key: 'c_daruma', icon: '👹', game: 'daruma' },
+    { key: 'c_janken', icon: '✊', game: 'janken' }
+  ];
+  const HANDS = ['✊', '✌️', '✋'];   // となりどうしで 左が 勝ち（✊ > ✌️ > ✋ > ✊）
+  const cardEl = $('card'), cardIcon = $('cardIcon'), cardText = $('cardText');
+  const cardClose = $('cardClose'), cardGame = $('cardGame');
+  let deck = [], card = null, turnWaits = false;
+
+  function openModal(el) {
+    modal = el;
+    el.classList.remove('hidden');
+  }
+  function closeModal() {
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal = null;
+    resetIdle();
+  }
+
+  // 「！ 」のあとで行をかえて 読みやすくする
+  const cardLines = text => text.replace(/([！？…]) /g, '$1\n');
+  // カードの中のセリフ（字幕はカードに出す）
+  function cardSay(key, at) {
+    const v = LINES[key];
+    if (!v) return 0;
+    Voice.play(key, at);
+    later(() => { cardText.textContent = cardLines(v[2]); }, at);
+    return Voice.ready ? v[1] : 1.6;
+  }
+
+  function drawCard(auto) {
+    if (rolling || charging || locked || modal) return;
+    // 数えている途中で ひいたら、まだ送っていない「つぎの ばん」は カードのあとで送る
+    turnWaits = !!players && (auto || turnOwed());
+    Sound.unlock();
+    hush();
+    awake();
+    if (!deck.length) {
+      deck = CARDS.slice();
+      for (let i = deck.length - 1; i > 0; i--) { const j = rnd(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+      if (deck[deck.length - 1] === card) deck.reverse();
+    }
+    card = deck.pop();
+    openModal($('cardModal'));
+    cardEl.classList.remove('open');
+    cardClose.classList.add('hidden');
+    cardGame.innerHTML = '';
+    cardIcon.textContent = card.icon;
+    cardText.textContent = '';
+    Voice.play('draw');
+    Sound.drum(0.95);
+    vibrate([15, 30, 15, 30, 15, 30, 15]);
+    later(() => { cardEl.classList.add('open'); Sound.flip(); }, 1.0);
+    const len = cardSay(card.key, 1.35);
+    later(() => cardClose.classList.remove('hidden'), 1.8);
+    if (card.game === 'janken') later(janken, 1.8);
+    if (card.game === 'daruma') daruma(1.35 + len + 0.5);
+  }
+
+  function closeCard() {
+    hush();
+    closeModal();
+    Sound.click();
+    if (!players) { setMsg('つぎ、いってみよう！'); return; }
+    if (card.again) { turn = lastRoller; paintTurn(); setMsg(TEAMS[turn][0] + 'が もういちど ころがすのだ！'); }
+    else if (turnWaits) nextTurn();
+    else setMsg(TEAMS[turn][0] + 'の ばんなのだ！');
+    turnWaits = false;
+  }
+  cardClose.addEventListener('click', closeCard);
+
+  function gameButton(label, fn, cls) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    cardGame.appendChild(b);
+    return b;
+  }
+
+  function janken() {
+    cardGame.innerHTML = '';
+    HANDS.forEach((h, me) => gameButton(h, () => {
+      cardGame.querySelectorAll('button').forEach((b, i) => { b.disabled = true; b.classList.toggle('mine', i === me); });
+      cardClose.classList.add('hidden');
+      hush();
+      const you = rnd(3);
+      cardSay('pon', 0);
+      Sound.drum(0.4);
+      cardIcon.textContent = '❔';
+      later(() => { cardIcon.textContent = HANDS[you]; replay(cardIcon, 'pop'); Sound.flip(); }, 0.35);
+      later(() => {
+        if (you === me) { cardSay('jan_even', 0); later(janken, 1.2); return; }
+        const win = (me + 1) % 3 === you;
+        cardSay(win ? 'jan_win' : 'jan_lose', 0);
+        if (win) { Sound.fanfare(); FX.celebrate(6, THEMES[6], { x: innerWidth / 2, y: innerHeight / 2 }); }
+        else Sound.sad();
+        later(() => cardClose.classList.remove('hidden'), 0.8);
+      }, 1.15);
+    }, 'hand'));
+  }
+
+  // 「だーるーまーさーんーが…」のあと、いつ「ころんだ！」が来るかは 毎回ちがう
+  function daruma(at) {
+    const len = cardSay('daruma1', at);
+    const drop = at + len + 0.2 + Math.random() * 2.6;
+    cardSay('daruma2', drop);
+    later(() => { replay(flashEl, 'on'); quakeScreen(); Sound.quake(0.6); vibrate(120); }, drop);
+    later(() => {
+      cardGame.innerHTML = '';
+      gameButton('もういっかい', () => { hush(); cardClose.classList.remove('hidden'); cardGame.innerHTML = ''; daruma(0.3); }, 'pill');
+    }, drop + 1);
+  }
+
+  $('cardBtn').addEventListener('click', () => drawCard(false));
+
+  /* ---------------------------------------------------------
+     7. せってい
+  --------------------------------------------------------- */
+  let autoCard = store.get('auto') === 'on';
+
+  function paintSettings() {
+    const now = { voice: Voice.on ? 'on' : 'off', players: String(players), auto: autoCard ? 'on' : 'off' };
+    document.querySelectorAll('.seg button').forEach(b => {
+      const on = now[b.parentNode.dataset.set] === b.dataset.v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+    const set = b.parentNode.dataset.set, v = b.dataset.v;
+    Sound.unlock();
+    Voice.stop();
+    Sound.click();
+    store.set(set, v);
+    if (set === 'voice') { Voice.on = v === 'on'; Voice.play('on', 0.1); }
+    if (set === 'auto') autoCard = v === 'on';
+    if (set === 'players') { players = +v; turn = lastRoller = 0; paintTurn(); }
+    paintSettings();
+  }));
+  $('setBtn').addEventListener('click', () => {
+    if (rolling || charging || locked || modal) return;
+    Sound.unlock();
+    passTurn();
+    hush();
+    Sound.click();
+    paintSettings();
+    openModal($('setModal'));
+  });
+  $('setClose').addEventListener('click', () => { Voice.stop(); Sound.click(); closeModal(); });
+  $('setModal').addEventListener('click', e => { if (e.target === $('setModal')) { Voice.stop(); closeModal(); } });
+
+  /* ---------------------------------------------------------
+     8. 操作（タップ / シェイク / 音のON・OFF）
   --------------------------------------------------------- */
   /* --- 長押しチャージ --- */
   let charging = false;
   let chargeAt = 0;
   let chargeRaf = 0;
-  let maxed = false;
-
-  function chargeRatio() {
-    const held = performance.now() - chargeAt;
-    if (held < TAP_MIN) return 0;
-    return Math.min(1, (held - TAP_MIN) / CHARGE_MAX);
-  }
+  let chargeStep = 0;   // 0:まだ 1:ためるのだ 2:はなすのだ 3:もうげんかい
 
   function chargeFrame() {
     if (!charging) return;
-    const q = chargeRatio();
+    const held = performance.now() - chargeAt - TAP_MIN;
+    const q = Math.max(0, Math.min(1, held / CHARGE_MAX));
+    const over = Math.max(0, Math.min(1, (held - CHARGE_MAX) / 5000));
     chargeFill.style.transform = 'scaleX(' + q.toFixed(3) + ')';
-    cubeWrap.style.setProperty('--cq', (1 + q * 3.2).toFixed(2));
-    if (q >= 1 && !maxed) {
-      maxed = true;
+    cubeWrap.style.setProperty('--cq', (1 + q * 3.2 + over * 5).toFixed(2));
+    if (chargeStep < 1 && held > 200) {
+      chargeStep = 1;
+      rollLabel.textContent = 'ためてる…';
+      say('charge');
+    }
+    if (chargeStep < 2 && q >= 1) {
+      chargeStep = 2;
       rollBtn.classList.add('maxed');
       rollLabel.textContent = 'はなして ドーン！';
       Sound.ding();
       vibrate([25, 40, 25]);
-    } else if (!maxed && q > 0.05 && rollLabel.textContent !== 'ためてる…') {
-      rollLabel.textContent = 'ためてる…';
+      say('release');
     }
+    if (chargeStep < 3 && held > CHARGE_MAX + 2600) {
+      chargeStep = 3;
+      say('overheat');
+      vibrate([20, 20, 20, 20, 20, 20, 20]);
+    }
+    if (held > CHARGE_MAX + 5200) { endCharge('slip'); return; }   // がまんの げんかい
     chargeRaf = requestAnimationFrame(chargeFrame);
   }
 
   function beginCharge(e) {
-    if (rolling || charging) return;
+    if (rolling || charging || locked || modal) return;
     if (e && e.button !== undefined && e.button !== 0) return;
     Sound.unlock();
+    passTurn();
+    hush();
+    awake();
     charging = true;
-    maxed = false;
+    chargeStep = 0;
     chargeAt = performance.now();
     cubeWrap.classList.add('charging');
     rollBtn.classList.add('charging');
@@ -969,7 +1602,7 @@
     chargeRaf = requestAnimationFrame(chargeFrame);
   }
 
-  function endCharge() {
+  function endCharge(how) {
     if (!charging) return;
     charging = false;
     cancelAnimationFrame(chargeRaf);
@@ -980,19 +1613,25 @@
     cubeWrap.style.removeProperty('--cq');
     chargeFill.style.transform = 'scaleX(0)';
     rollLabel.textContent = 'ころがす！';
-    roll(held < TAP_MIN ? TAP_POWER : Math.min(1, (held - TAP_MIN) / CHARGE_MAX));
+    roll(held < TAP_MIN ? TAP_POWER : Math.min(1, (held - TAP_MIN) / CHARGE_MAX),
+      how === 'slip' ? 'slip' : undefined);
   }
 
   rollBtn.addEventListener('pointerdown', e => { e.stopPropagation(); beginCharge(e); });
-  stage.addEventListener('pointerdown', beginCharge);
+  stage.addEventListener('pointerdown', e => { if (!e.target.closest('button')) beginCharge(e); });
   window.addEventListener('pointerup', endCharge);
   window.addEventListener('pointercancel', endCharge);
   window.addEventListener('blur', endCharge);
+  window.addEventListener('touchend', () => Sound.unlock(), { passive: true });
   rollBtn.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('contextmenu', e => e.preventDefault());
 
+  // キーボードで別のボタンを選んでいるときや 画面がひらいているときは、そのボタンの操作を優先
+  const isRollKey = e => (e.code === 'Space' || e.code === 'Enter') && !modal &&
+    !(e.target !== rollBtn && e.target.matches && e.target.matches('button:focus-visible'));
   document.addEventListener('keydown', e => {
-    if (e.code === 'Space' || e.code === 'Enter') {
+    if (e.code === 'Escape' && modal === $('setModal')) closeModal();
+    if (isRollKey(e)) {
       e.preventDefault();
       if (!e.repeat) beginCharge();
     }
@@ -1009,9 +1648,10 @@
   soundBtn.addEventListener('click', e => {
     e.stopPropagation();
     Sound.muted = !Sound.muted;
-    localStorage.setItem('dice.sound', Sound.muted ? 'off' : 'on');
+    store.set('sound', Sound.muted ? 'off' : 'on');
     paintSound();
-    if (!Sound.muted) { Sound.unlock(); Sound.click(); }
+    if (Sound.muted) { Voice.stop(); Sound.newFxBus(); }
+    else { Sound.unlock(); Sound.click(); }
   });
   paintSound();
 
@@ -1027,13 +1667,9 @@
     const d = Math.abs(a.x - prev.x) + Math.abs(a.y - prev.y) + Math.abs(a.z - prev.z);
     prev = { x: a.x, y: a.y, z: a.z };
     const now = Date.now();
-    if (d > 26 && now - lastShakeAt > 1100 && !rolling) {
+    if (d > 26 && now - lastShakeAt > 1100 && !rolling && !charging && !locked && !modal) {
       lastShakeAt = now;
-      document.body.classList.remove('shaking');
-      void document.body.offsetWidth;
-      document.body.classList.add('shaking');
-      setTimeout(() => document.body.classList.remove('shaking'), 450);
-      Sound.unlock();
+      quakeScreen();
       roll(Math.min(1, 0.45 + (d - 26) / 60));
     }
   }
@@ -1056,7 +1692,7 @@
       Sound.unlock();
       DeviceMotionEvent.requestPermission()
         .then(res => {
-          if (res === 'granted') { localStorage.setItem('dice.shake', 'ok'); enableShake(); }
+          if (res === 'granted') { store.set('shake', 'ok'); enableShake(); }
           else { hintEl.textContent = 'ボタンを タップ して あそんでね'; shakeBtn.classList.add('hidden'); }
         })
         .catch(() => { shakeBtn.classList.add('hidden'); });
@@ -1069,10 +1705,14 @@
   let wakeLock = null;
   async function keepAwake() {
     if (!('wakeLock' in navigator)) return;
-    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { }
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch (e) { }
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && wakeLock === null) keepAwake();
+    if (document.visibilityState !== 'visible') { Voice.stop(); return; }
+    if (wakeLock === null) keepAwake();
   });
   document.addEventListener('click', () => keepAwake(), { once: true });
 
@@ -1080,4 +1720,10 @@
   buildCube();
   FX.init($('fx'));
   cube.style.transform = 'rotateX(' + curX + 'deg) rotateY(' + curY + 'deg)';
+  paintTurn();
+  if (season() === 'ny') {
+    document.body.classList.add('newyear');
+    msgEl.textContent = 'おしょうがつなのだ！ ころがすのだ！';
+  }
+  Voice.load();
 })();
