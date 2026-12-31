@@ -306,17 +306,6 @@ body::before{
 }
 .roll-btn-label{ position:relative; z-index:1; }
 
-.shake-btn{
-  border:2px dashed rgba(255,255,255,.6);
-  background:rgba(255,255,255,.12);
-  color:#fff;
-  font-family:inherit;
-  font-size:14px; font-weight:700;
-  padding:9px 16px;
-  border-radius:999px;
-  cursor:pointer;
-}
-.shake-btn:active{ transform:translateY(2px); }
 
 .hint{
   font-size:12px;
@@ -328,7 +317,7 @@ body::before{
 
 .hidden{ display:none !important; }
 
-/* 端末を振ったときの画面ゆれ */
+/* 画面ゆれ（きょだいサイコロの着地など） */
 .shaking{ animation:screenShake .42s ease-in-out; }
 @keyframes screenShake{
   0%,100%{ transform:translate(0,0); }
@@ -676,7 +665,6 @@ body:has(.modal:not(.hidden)) .fx{ z-index:9; }
 @media (max-height:620px){ .hint{ display:none; } }
 @media (max-height:720px) and (orientation:portrait){
   :root{ --dice:min(40vw, 18vh); --dice:min(40vw, 18svh); --cell:min(11.2vw, 6.4vh); --cell:min(11.2vw, 6.4svh); }
-  .shake-btn{ padding:6px 16px; font-size:13px; }
   .result-num{ font-size:clamp(34px, 7vh, 60px); }
 }
 
@@ -779,10 +767,6 @@ body:not([data-cast="duo"]) .pawn-btn.sub, body:not([data-cast="duo"]) .tile.goa
 #zukanModal .sheet{ width:min(100%, 620px); }
 #zukanModal .pill{ position:sticky; bottom:0; }
 
-.meter{ height:14px; margin:8px 0 10px; border-radius:999px; background:#e6def3; overflow:hidden; }
-.meter i{ display:block; height:100%; width:100%; background:#8fb4ff; transform:scaleX(0); transform-origin:left; }
-.meter i.over{ background:#2fae5f; }
-.pill.small{ min-height:44px; padding:8px 20px; font-size:16px; margin:0 0 10px !important; }
 .seg button{ font-size:15px; }
 .card.rattle{ animation:cardShake .1s linear infinite; }
 @media (max-width:374px){ .logo{ font-size:13px; } }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2b2350">
-<meta name="description" content="すごろくで遊ぶための、ポップでワクワクするサイコロアプリ。タップでもスマホを振っても遊べます。">
+<meta name="description" content="すごろくで遊ぶための、ポップでワクワクするサイコロアプリ。タップや長押しでころがせます。">
 <title>すごろく サイコロ</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -106,7 +106,6 @@
       <span class="roll-btn-label" id="rollLabel">ころがす！</span>
     </button>
   </div>
-  <button class="shake-btn hidden" id="shakeBtn" type="button">📱 スマホをふって あそぶ</button>
   <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>
   <p class="credit">こえ：VOICEVOX:ずんだもん / VOICEVOX:四国めたん</p>
 </footer>
@@ -141,13 +140,6 @@
     <div class="seg" data-set="players">
       <button type="button" data-v="0">なし</button><button type="button" data-v="2">2人</button><button type="button" data-v="3">3人</button><button type="button" data-v="4">4人</button><button type="button" data-v="5">5人</button><button type="button" data-v="6">6人</button>
     </div>
-    <h3>スマホを ふって ころがす</h3>
-    <p id="motionText"></p>
-    <div class="meter"><i id="meterFill"></i></div>
-    <button class="pill small hidden" id="motionBtn" type="button">📱 つかえるように する</button>
-    <div class="seg" data-set="sens">
-      <button type="button" data-v="soft">かるく</button><button type="button" data-v="mid">ふつう</button><button type="button" data-v="hard">つよく</button>
-    </div>
     <button class="pill" id="setClose" type="button">とじる</button>
   </div>
 </div>
@@ -163,7 +155,7 @@
   </div>
 </div>
 
-<script src="voice/voice.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="voice/voice.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

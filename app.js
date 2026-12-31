@@ -1,6 +1,6 @@
 /* =========================================================
    すごろく サイコロ
-   - 3Dサイコロ / タップ＆シェイク / 出目ごとの演出＆効果音
+   - 3Dサイコロ / タップ＆長押し / 出目ごとの演出＆効果音
    - 声：VOICEVOX:ずんだもん / VOICEVOX:四国めたん（voice/ フォルダ）
    - すごろくの進みかた（もう一回・○マス進む など）には 口を出さない
    ========================================================= */
@@ -105,8 +105,6 @@
 
   /* へんしんサイコロが出る割合（せっていの「えんしゅつ」）。見ためだけで、出る目の確率は変わらない */
   const SHOW_RATE = { few: 0.25, mid: 0.6, max: 1 };
-  /* スマホを振ったと みなす強さ(m/s²)。小さいほど 軽く振っても反応する */
-  const SHAKE_POWER = { soft: 4.5, mid: 7, hard: 12 };
 
   /* ---------------------------------------------------------
      2. 効果音（Web Audio APIで生成 : 音声ファイル不要）
@@ -341,7 +339,6 @@
     koto(i) { this.tone({ f: [330, 349, 440, 494, 523, 659, 698, 880][i % 8], d: 0.7, type: 'triangle', g: 0.22 }); },
     taiko(p) { this.tone({ f: 130, d: 0.35, type: 'sine', g: 0.5 * p, glide: 62 }); this.noise({ d: 0.05, g: 0.16 * p, f: 500 }); },
     clap() { this.noise({ d: 0.07, g: 0.5, f: 1500, q: 0.7 }); this.noise({ at: 0.012, d: 0.06, g: 0.3, f: 1100, q: 0.7 }); },
-    cup() { this.noise({ d: 0.05, g: 0.3, f: 900 + Math.random() * 900, q: 2.5 }); this.noise({ at: 0.04, d: 0.04, g: 0.18, f: 1600, q: 3 }); },
 
     /* もちサイコロの「ぼよん」 */
     boing(p) {
@@ -854,7 +851,7 @@
   const cube = $('cube'), cubeWrap = $('cubeWrap'), shadowEl = $('shadow');
   const diceArea = $('diceArea'), prop = $('prop'), propBack = $('propBack');
   const resultEl = $('result'), numEl = $('resultNum'), msgEl = $('resultMsg');
-  const rollBtn = $('rollBtn'), shakeBtn = $('shakeBtn'), hintEl = $('hint');
+  const rollBtn = $('rollBtn'), hintEl = $('hint');
   const chargeFill = $('chargeFill'), rollLabel = $('rollLabel');
   const auraEl = $('aura'), trackEl = $('track'), toastEl = $('toast');
   const soundBtn = $('soundBtn'), soundIcon = $('soundIcon');
@@ -1250,12 +1247,12 @@
     return list[0];
   }
 
-  /* --- ころがす（power = 長押し・振りの強さ 0〜1） --- */
+  /* --- ころがす（power = 長押しの強さ 0〜1） --- */
   const GO = ['go1', 'go2', 'go3', 'go4', 'go5', 'go6'];
   const DRESS = KINDS.map(k => k.id);
 
   function roll(power, opening) {
-    if (rolling || modal || shaking) return;
+    if (rolling || modal) return;
     passTurn();
     rolling = true;
     hush();
@@ -1528,7 +1525,6 @@
     rollCount++;
     lastRoller = turn;
     turnSent = false;
-    coolUntil = performance.now() + 700;
 
     // しめの ひとこと
     const pal = other();
@@ -1546,7 +1542,6 @@
     const tips = ['あと ' + left + 'かいで おいわい！', '📖 で みつけた サイコロを みられるよ',
       'ボタンを ながおしすると もっと とぶよ！', 'あと ' + left + 'かいで おいわい！',
       'でる かずを よそうして タップしてみよう', 'コマを つつくと しゃべるよ'];
-    if (motionSeen) tips.push('スマホを シャカシャカ しても ころがるよ！');
     hintEl.textContent = tips[rollCount % tips.length];
   }
 
@@ -1576,7 +1571,7 @@
   // 結果はっぴょうの じゃまをしない ひとこと
   function chat(key, who) {
     resetIdle();
-    if (rolling || charging || shaking || performance.now() < showUntil) return false;
+    if (rolling || charging || performance.now() < showUntil) return false;
     hush();
     say(key, 0, who);
     return true;
@@ -1647,7 +1642,7 @@
     idleTimers.forEach(clearTimeout);
     idleTimers = [];
     if (!rollCount) return;
-    const quiet = () => document.visibilityState !== 'visible' || modal || charging || rolling || shaking;
+    const quiet = () => document.visibilityState !== 'visible' || modal || charging || rolling;
     idleTimers.push(setTimeout(() => {
       if (quiet()) return;
       hush(); nextLead(); say(pick('idle', ['idle1', 'idle2', 'idle3']));
@@ -1686,7 +1681,6 @@
     if (!modal) return;
     modal.classList.add('hidden');
     modal = null;
-    coolUntil = performance.now() + 700;
     resetIdle();
   }
 
@@ -1703,7 +1697,7 @@
   const middle = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
 
   function drawCard() {
-    if (rolling || charging || shaking || modal) return;
+    if (rolling || charging || modal) return;
     passTurn();
     Sound.unlock();
     hush();
@@ -1853,7 +1847,7 @@
     });
   }
   $('zukanBtn').addEventListener('click', () => {
-    if (rolling || charging || shaking || modal) return;
+    if (rolling || charging || modal) return;
     Sound.unlock();
     passTurn();
     hush();
@@ -1863,7 +1857,7 @@
   });
 
   function paintSettings() {
-    const now = { voice: cast, players: String(players), show: showRate, sens: shakeSens };
+    const now = { voice: cast, players: String(players), show: showRate };
     document.querySelectorAll('.seg button').forEach(b => {
       const on = now[b.parentNode.dataset.set] === b.dataset.v;
       b.classList.toggle('on', on);
@@ -1884,18 +1878,16 @@
       if (v === 'duo') V[other()].play('on', 0.2 + (V[lead].lines.on || [0, 0])[1]);
     }
     if (set === 'show') showRate = v;
-    if (set === 'sens') shakeSens = v;
     if (set === 'players') { players = +v; turn = lastRoller = 0; turnSent = true; paintTurn(); }
     paintSettings();
   }));
   $('setBtn').addEventListener('click', () => {
-    if (rolling || charging || shaking || modal) return;
+    if (rolling || charging || modal) return;
     Sound.unlock();
     passTurn();
     hush();
     Sound.click();
     paintSettings();
-    paintMotion();
     openModal($('setModal'));
   });
   [['setModal', 'setClose'], ['zukanModal', 'zukanClose']].forEach(([m, c]) => {
@@ -1942,7 +1934,7 @@
   }
 
   function beginCharge(e) {
-    if (rolling || charging || shaking || modal) return;
+    if (rolling || charging || modal) return;
     if (e && e.button !== undefined && e.button !== 0) return;
     Sound.unlock();
     passTurn();
@@ -2009,136 +2001,8 @@
   });
   paintSound();
 
-  /* ---------------------------------------------------------
-     10. スマホを振る
-     「行って・戻って」を3回つづけて感じたら シャカシャカ開始、
-     手を止めると ポンと飛びだす。長く振るほど 遠くまで転がる
-  --------------------------------------------------------- */
-  let shakeSens = SHAKE_POWER[store.get('sens')] ? store.get('sens') : 'mid';
-  let shaking = false;
-  let coolUntil = 0;           // 止まった直後の 手ぶれで 転がらないように
-  let motionSeen = false;      // うごきのデータが 1回でも届いたか
-  let motionState = '';        // '' / granted / denied / none
-  let gravity = null, dir = null, swings = 0, swingAt = 0, bigAt = 0, shakeAt = 0, eventAt = 0, watch = 0;
-
-  const canMotion = typeof DeviceMotionEvent !== 'undefined';
-  const needsPerm = canMotion && typeof DeviceMotionEvent.requestPermission === 'function';
-  const touchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-
-  function onMotion(ev) {
-    const now = performance.now();
-    let a = ev.acceleration, x, y, z;
-    if (a && a.x !== null) { x = a.x; y = a.y; z = a.z; }
-    else {
-      // 重力こみの値しか くれない端末では、ゆっくり変わる分（重力）を引く
-      a = ev.accelerationIncludingGravity;
-      if (!a || a.x === null) return;
-      if (!gravity) gravity = [a.x, a.y, a.z];
-      gravity = [gravity[0] * 0.9 + a.x * 0.1, gravity[1] * 0.9 + a.y * 0.1, gravity[2] * 0.9 + a.z * 0.1];
-      x = a.x - gravity[0]; y = a.y - gravity[1]; z = a.z - gravity[2];
-    }
-    eventAt = now;
-    if (!motionSeen) { motionSeen = true; motionState = 'granted'; paintMotion(); }
-
-    const m = Math.hypot(x, y, z), th = SHAKE_POWER[shakeSens];
-    if (modal === $('setModal')) {
-      $('meterFill').style.transform = 'scaleX(' + clamp(m / 24).toFixed(2) + ')';
-      $('meterFill').classList.toggle('over', m > th);
-    }
-
-    // 向きが 反対になったら 1スイング
-    let swung = false;
-    if (m > th && (!dir || (x * dir[0] + y * dir[1] + z * dir[2] < 0 && now - swingAt > 50))) {
-      swings = now - swingAt < 450 ? swings + 1 : 1;
-      dir = [x, y, z];
-      swingAt = now;
-      swung = true;
-    } else if (now - swingAt > 450 && !shaking) { swings = 0; dir = null; }
-
-    if (shaking) {
-      if (m > th * 0.55) bigAt = now;
-      cubeWrap.style.transform = 'translate3d(' + clamp(-x * 3, -70, 70).toFixed(1) + 'px,' + clamp(y * 3 - 20, -90, 30).toFixed(1) + 'px,0)';
-      if (swung) {
-        curX += 50 + rnd(60); curY += 40 + rnd(70);
-        cube.style.transform = 'rotateX(' + curX + 'deg) rotateY(' + curY + 'deg) rotateZ(' + curZ + 'deg)';
-        Sound.cup();
-        vibrate(12);
-      }
-      if (now - bigAt > 260 || now - shakeAt > 6000) endShake();
-      return;
-    }
-    if (swings >= 3 && !rolling && !charging && !modal && now > coolUntil) beginShake(now);
-  }
-
-  function beginShake(now) {
-    shaking = true;
-    shakeAt = bigAt = now;
-    Sound.unlock();
-    passTurn();
-    hush();
-    awake();
-    rollLabel.textContent = 'シャカシャカ…';
-    say('shake');
-    // うごきのデータが 急に来なくなっても 止まったままにしない
-    watch = setInterval(() => { if (performance.now() - eventAt > 500) endShake(); }, 250);
-  }
-
-  function endShake() {
-    if (!shaking) return;
-    clearInterval(watch);
-    const power = clamp(0.35 + (performance.now() - shakeAt) / 3000);
-    shaking = false;
-    swings = 0; dir = null;
-    rollLabel.textContent = 'ころがす！';
-    roll(power);
-  }
-
-  function listenMotion() {
-    window.removeEventListener('devicemotion', onMotion);
-    window.addEventListener('devicemotion', onMotion);
-  }
-
-  function paintMotion() {
-    const text = motionSeen ? '✅ つかえます。ふると バーが うごきます'
-      : motionState === 'denied' ? '⚠️ きょかされていません。このページを とじて ひらきなおし、「許可」を えらんでください'
-        : motionState === 'none' ? '⚠️ うごきが とどきません。Safari か Chrome で ひらいてみてください'
-          : !canMotion || !touchDevice ? 'この きかいでは つかえません'
-            : 'まだ つかえません。したの ボタンを おしてください';
-    $('motionText').textContent = text;
-    const ask = canMotion && touchDevice && !motionSeen;
-    $('motionBtn').classList.toggle('hidden', !ask);
-    shakeBtn.classList.toggle('hidden', !ask);
-  }
-
-  // iPhone は「許可」が必要で、しかも タップの中でしか 聞けない
-  let asking = false;
-  function askMotion(byButton) {
-    if (!canMotion || motionSeen || asking) return;
-    if (!byButton && motionState) return;      // 自動で聞くのは 1回だけ
-    asking = true;
-    const p = needsPerm ? DeviceMotionEvent.requestPermission() : Promise.resolve('granted');
-    p.then(res => {
-      asking = false;
-      motionState = res;
-      if (res === 'granted') {
-        listenMotion();
-        setTimeout(() => {
-          if (!motionSeen) motionState = 'none';
-          paintMotion();
-          if (byButton && !motionSeen) hintEl.textContent = 'うごきが とどきません。⚙️ を みてください';
-        }, 1500);
-      } else if (byButton) hintEl.textContent = 'きょかが いります。⚙️ を みてください';
-      paintMotion();
-    }).catch(() => { asking = false; });       // タップと みなされなかったときは、つぎのタップで もう一度
-  }
-
-  [shakeBtn, $('motionBtn')].forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation();
-    Sound.unlock();
-    askMotion(true);
-  }));
-  window.addEventListener('touchend', () => { Sound.unlock(); if (needsPerm) askMotion(false); }, { passive: true });
-  if (canMotion) listenMotion();               // 許可のいらない端末は これだけで動く
+  // iPhoneは タップの指を離したときに 音の許可がおりる
+  window.addEventListener('touchend', () => Sound.unlock(), { passive: true });
 
   /* --- 画面が消えないように（対応端末のみ） --- */
   let wakeLock = null;
@@ -2162,7 +2026,6 @@
   paintCast();
   paintTurn();
   paintBadge();
-  paintMotion();
   if (season() === 'ny') {
     document.body.classList.add('newyear');
     msgEl.textContent = 'おしょうがつサイコロ、ころがそう！';
