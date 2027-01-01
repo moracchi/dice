@@ -1,0 +1,98 @@
+/* =========================================================
+   デザイントークン & リセット
+   ========================================================= */
+:root {
+  --accent: #ffd93d;
+  --bg-a: #4b3ba8;
+  --bg-b: #2b2350;
+  --pip: #2b2350;
+  --pip-one: #e53955;
+
+  /* iPhone 画面比率に合わせたサイコロとすごろくマスのサイズ */
+  --dice: min(41vw, 19.5svh, 200px);
+  --dice: min(41vw, 19.5dvh, 200px);
+  --cell: min(11vw, 6.2svh, 54px);
+  --cell: min(11vw, 6.2dvh, 54px);
+
+  /* iPhone ジャイロ傾き連動（motion.js が更新） */
+  --tilt-x: 0;
+  --tilt-y: 0;
+
+  /* Glassmorphism & Safe Area */
+  --glass-bg: rgba(255, 255, 255, 0.16);
+  --glass-border: rgba(255, 255, 255, 0.24);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  --zunda: #7ee88f;
+  --zunda-dark: #155c2b;
+  --metan: #d8a6ff;
+  --metan-dark: #4c1b78;
+
+  --font: "Hiragino Maru Gothic ProN", "ヒラギノ丸ゴ ProN",
+          "SF Pro Rounded", "Zen Maru Gothic", "M PLUS Rounded 1c",
+          system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--font);
+  color: #fff;
+  background: var(--bg-b);
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  height: 100dvh;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  padding:
+    calc(var(--safe-top) + 8px)
+    calc(var(--safe-right) + 14px)
+    calc(var(--safe-bottom) + 8px)
+    calc(var(--safe-left) + 14px);
+  position: relative;
+  isolation: isolate;
+}
+
+button {
+  font-family: inherit;
+  touch-action: manipulation;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* iOS 17.4+ Taptic Engine トリガー（視覚的に完全非表示） */
+.sr-haptic {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

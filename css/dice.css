@@ -1,0 +1,463 @@
+/* =========================================================
+   3D サイコロ本体・動的ライティング・26種ギミックスキン＆プロップ
+   ========================================================= */
+
+.dice-area {
+  position: relative;
+  width: 100%;
+  height: calc(var(--dice) * 1.62);
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  perspective: 920px;
+  perspective-origin: calc(50% + var(--tilt-x) * 8%) calc(44% + var(--tilt-y) * 8%);
+}
+
+/* ---------- オーラ & テーブル床グロウ ---------- */
+.aura {
+  position: absolute;
+  bottom: calc(var(--dice) * -0.14);
+  width: calc(var(--dice) * 2.15);
+  height: calc(var(--dice) * 2.15);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(circle,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 120, 220, 0.42) 26%,
+    rgba(110, 200, 255, 0.32) 46%,
+    rgba(255, 225, 80, 0.18) 64%,
+    transparent 74%);
+}
+
+.aura.on {
+  opacity: 1;
+  animation: auraSpin 2.2s linear infinite;
+}
+
+.aura.charge-glow {
+  opacity: var(--charge-aura, 0);
+  background: radial-gradient(circle,
+    rgba(255, 255, 255, 0.65) 0%,
+    color-mix(in srgb, var(--accent) 60%, #ff7a1f 40%) 35%,
+    transparent 72%);
+  transform: scale(calc(0.75 + var(--charge-aura, 0) * 0.45));
+  transition: none;
+}
+
+.aura.thunder-glow {
+  opacity: 1;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7) 0%, rgba(110, 225, 255, 0.48) 38%, transparent 72%);
+  animation: auraPulse 0.2s ease-in-out infinite alternate;
+}
+
+@keyframes auraSpin {
+  0%   { transform: rotate(0deg) scale(1); }
+  50%  { transform: rotate(180deg) scale(1.09); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes auraPulse {
+  from { transform: scale(0.95); opacity: 0.65; }
+  to   { transform: scale(1.12); opacity: 1; }
+}
+
+.floor-glow {
+  position: absolute;
+  bottom: calc(var(--dice) * 0.08);
+  width: calc(var(--dice) * 1.45);
+  height: calc(var(--dice) * 0.36);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center,
+    color-mix(in srgb, var(--accent) 55%, transparent) 0%,
+    transparent 72%);
+  opacity: 0.55;
+  filter: blur(6px);
+  pointer-events: none;
+  transition: background 500ms ease;
+}
+
+/* ---------- 3D 立方体 & 内部ソリッドコア ---------- */
+.cube-wrap {
+  position: absolute;
+  bottom: calc(var(--dice) * 0.28);
+  z-index: 2;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.cube-wrap.charging {
+  animation: chargeShake 0.09s linear infinite;
+}
+
+@keyframes chargeShake {
+  0%   { transform: translate3d(calc(var(--cq, 1) * -2px), 0, 0); }
+  50%  { transform: translate3d(calc(var(--cq, 1) * 2px), calc(var(--cq, 1) * -1px), 0); }
+  100% { transform: translate3d(calc(var(--cq, 1) * -2px), 0, 0); }
+}
+
+.cube {
+  position: relative;
+  width: var(--dice);
+  height: var(--dice);
+  transform-style: preserve-3d;
+  transform: rotateX(-22deg) rotateY(-28deg);
+  will-change: transform;
+}
+
+/* 回転時に角丸のすき間から中が透けないようにする内部ソリッド板 */
+.cube-core {
+  position: absolute;
+  inset: 2%;
+  border-radius: 12%;
+  background: #d8ccb4;
+  pointer-events: none;
+  backface-visibility: visible;
+}
+.cube-core.xy { transform: translateZ(0); }
+.cube-core.yz { transform: rotateY(90deg); }
+.cube-core.xz { transform: rotateX(90deg); }
+
+.cube.ghost .cube-core { opacity: 0; }
+.cube.fire .cube-core { background: #c23014; }
+.cube.gold .cube-core { background: #b87e00; }
+.cube.ice .cube-core { background: #8ed2f7; }
+.cube.hole .cube-core { background: #1e0d47; }
+.cube.thunder .cube-core { background: #132563; }
+.cube.magnet .cube-core { background: #5a2c6b; }
+.cube.warp .cube-core { background: #1d124a; }
+.cube.snow .cube-core { background: #b3e5fc; }
+.cube.disco .cube-core { background: #505870; }
+.cube.slowmo .cube-core { background: #1a1826; }
+.cube.shogatsu .cube-core { background: #b01626; }
+.cube.mochi .cube-core { background: #9ecb63; }
+
+/* ---------- 各面とリアルタイム角度シェーディング ---------- */
+.face {
+  --shade: 0;
+  --spec: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: 17%;
+  background:
+    radial-gradient(circle at 28% 22%, #ffffff 0%, #fdf7ea 50%, #ede0c5 100%);
+  border: calc(var(--dice) * 0.022) solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 0 calc(var(--dice) * 0.11) rgba(0, 0, 0, 0.15),
+    inset 0 calc(var(--dice) * 0.045) calc(var(--dice) * 0.08) rgba(255, 255, 255, 0.88);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 11%;
+  gap: 3%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+/* 角度連動の光沢＆影レイヤー（cube.jsが --shade / --spec を毎フレーム更新） */
+.face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg,
+    rgba(255, 255, 255, calc(var(--spec) * 0.52)) 0%,
+    transparent 58%);
+  pointer-events: none;
+}
+
+.face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(18, 10, 38, calc(var(--shade) * 0.34));
+  pointer-events: none;
+}
+
+.pip {
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%,
+    color-mix(in srgb, var(--pip) 42%, #fff 58%) 0%,
+    var(--pip) 58%,
+    color-mix(in srgb, var(--pip) 64%, #000 36%) 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.38),
+    0 1px 0 rgba(255, 255, 255, 0.72);
+  place-self: center;
+  width: 78%;
+  height: 78%;
+  transition: background 400ms ease;
+}
+
+/* 1の目は大きめで艶やかなルビーレッド（日本サイコロの王道感） */
+.face-1 .pip {
+  width: 108%;
+  height: 108%;
+  background: radial-gradient(circle at 32% 28%, #ff9eb0 0%, var(--pip-one) 52%, #9e1532 100%);
+}
+
+/* 影 */
+.shadow {
+  position: absolute;
+  bottom: calc(var(--dice) * 0.14);
+  z-index: 1;
+  width: calc(var(--dice) * 0.94);
+  height: calc(var(--dice) * 0.22);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 72%);
+  will-change: transform, opacity;
+}
+
+/* ---------- クラシック変身スキン ---------- */
+.cube.mochi .face {
+  background: radial-gradient(circle at 30% 24%, #f4ffe0 0%, #d3efa2 48%, #a9d86c 100%);
+  border-color: #eaf9cc;
+  border-radius: 34%;
+}
+.cube.mochi .pip { background: radial-gradient(circle at 34% 30%, #8fbf4a 0%, #4f8a1f 70%); }
+
+.cube.rainbow .face { animation: rainbowFace 0.85s linear infinite; }
+@keyframes rainbowFace {
+  0%   { background: #ff5f6d; }
+  17%  { background: #ffb64d; }
+  34%  { background: #ffe14d; }
+  50%  { background: #6ff08a; }
+  67%  { background: #5fd0ff; }
+  84%  { background: #b06bff; }
+  100% { background: #ff5f6d; }
+}
+.cube.rainbow .pip {
+  background: radial-gradient(circle at 34% 30%, #ffffff 0%, #ffffff 60%, #e4e4f5 100%);
+}
+
+.cube.ghost .face {
+  opacity: var(--ga, 1);
+  background: radial-gradient(circle at 30% 24%, #fff, #dfe6ff 55%, #b3bdf0);
+}
+.cube.ice .face {
+  background: linear-gradient(135deg, #f4fdff 0 28%, #a8e3ff 29% 48%, #dff6ff 49% 70%, #86cef8);
+  border-color: #fff;
+}
+.cube.ice .pip { background: radial-gradient(circle at 34% 30%, #ffffff 0%, #2b89d9 75%); }
+
+.cube.fire .face {
+  background: radial-gradient(circle at 50% 100%, #ffe14d 0%, #ff8a1f 48%, #e0341a 100%);
+  border-color: #ffd08a;
+}
+.cube.fire .pip,
+.cube.shogatsu .pip { background: #fff8e0; }
+
+.cube.gold .face {
+  background: linear-gradient(135deg, #fff8c4 0%, #ffd23c 30%, #d99a00 50%, #ffea85 72%, #c98700 100%);
+  border-color: #fff6bc;
+}
+.cube.gold .pip { background: radial-gradient(circle at 35% 30%, #b87300 0%, #6b3e00 75%); }
+
+.cube.neko .face { background: radial-gradient(circle at 30% 24%, #ffdfa8, #f9b75c 60%, #e89a3a); }
+.cube.shogatsu .face { background: linear-gradient(135deg, #e8303a 0 62%, #c61b2b); border-color: #ffd86b; }
+.cube.rocket .face { background: linear-gradient(180deg, #ffffff 0 58%, #ff5a5f 59% 74%, #e8ecf7 75%); }
+.cube.hole .face { background: radial-gradient(circle at 50% 50%, #6a45c9, #241054 80%); border-color: #b28cff; }
+.cube.hole .pip { background: #fff; }
+
+/* ---------- NEW ギミックスキン（6種） ---------- */
+.cube.thunder .face {
+  background: radial-gradient(circle at 50% 50%, #2b5eff 0%, #16266b 65%, #0c143d 100%);
+  border-color: #9ff0ff;
+  box-shadow: inset 0 0 18px rgba(130, 235, 255, 0.75);
+}
+.cube.thunder .pip {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffe84d 55%, #ff9d00 100%);
+  box-shadow: 0 0 8px #ffe84d;
+}
+
+.cube.magnet .face {
+  background: linear-gradient(135deg, #ff4558 0 46%, #e8eef6 46% 54%, #2e7bff 54% 100%);
+  border-color: #ffffff;
+}
+.cube.magnet .pip {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dfe7f2 60%, #8a9bb5 100%);
+}
+
+.cube.warp .face {
+  background: radial-gradient(circle at 50% 50%, #3bf2ff 0%, #5b31e8 52%, #19093f 100%);
+  border-color: #a8f8ff;
+}
+.cube.warp .pip {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ff9ef5 60%, #d43bff 100%);
+  box-shadow: 0 0 8px rgba(255, 158, 245, 0.8);
+}
+
+.cube.snow .face {
+  background: radial-gradient(circle at 30% 24%, #ffffff 0%, #e4f6ff 55%, #b5e2ff 100%);
+  border-color: #ffffff;
+}
+.cube.snow .pip {
+  background: radial-gradient(circle at 35% 30%, #8fd8ff 0%, #2d82d6 75%);
+}
+
+.cube.disco .face {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.28) 0 1px, transparent 1px 16%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0 1px, transparent 1px 16%),
+    linear-gradient(135deg, #ffffff 0%, #c8d6f0 25%, #ff9ef5 48%, #7fe8ff 72%, #ffe875 100%);
+  border-color: #fff;
+}
+.cube.disco .pip {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #29184a 75%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+}
+
+.cube.slowmo .face {
+  background: radial-gradient(circle at 30% 25%, #3b3556 0%, #1d1930 62%, #0e0b1a 100%);
+  border-color: #ffd95e;
+  box-shadow: inset 0 0 16px rgba(255, 217, 94, 0.35);
+}
+.cube.slowmo .pip {
+  background: radial-gradient(circle at 35% 30%, #fff7cc 0%, #ffd95e 55%, #c78600 100%);
+  box-shadow: 0 0 8px rgba(255, 217, 94, 0.7);
+}
+
+/* ---------- プロップ（たまご・UFO・風船・ワープポータル等） ---------- */
+.stage.fly { z-index: 8; }
+
+.prop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--dice) * 0.28);
+  width: var(--dice);
+  height: var(--dice);
+  margin-left: calc(var(--dice) / -2);
+  z-index: 3;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+
+.prop.back {
+  z-index: 0;
+  transform-origin: 50% 50%;
+}
+
+.prop svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.prop.pop svg { animation: chipPop 0.5s cubic-bezier(0.2, 1.7, 0.4, 1); }
+
+/* たまごのヒビと殻 */
+.prop .crack { stroke-dasharray: 120; stroke-dashoffset: 120; transition: stroke-dashoffset 0.1s; }
+.prop.c1 .crack { stroke-dashoffset: 66; }
+.prop.c2 .crack { stroke-dashoffset: 0; }
+.prop.open .crack { display: none; }
+.shell-t, .shell-b { transition: transform 0.5s ease-out, opacity 0.5s ease-in; }
+.prop.open .shell-t { transform: translate(34px, -120px) rotate(50deg); opacity: 0; }
+.prop.open .shell-b { transform: translateY(46px); opacity: 0; }
+
+/* UFOビーム */
+.prop .beam { display: none; }
+.prop.beam-on .beam { display: inline; }
+
+/* ブラックホール渦 */
+.vortex {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #05010f 0 30%, transparent 62%),
+    repeating-conic-gradient(#1a0a3a 0 30deg, #8a5cff 45deg, #1a0a3a 60deg);
+  box-shadow: 0 0 34px #b28cff;
+}
+
+/* ワープ双子ポータル */
+.warp-pair {
+  position: absolute;
+  inset: -40% -80%;
+  pointer-events: none;
+}
+
+.portal {
+  position: absolute;
+  width: calc(var(--dice) * 1.05);
+  height: calc(var(--dice) * 1.05);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.1);
+  transition: transform 0.25s cubic-bezier(0.2, 1.5, 0.4, 1), opacity 0.25s ease;
+}
+
+.portal.open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.portal-a {
+  right: 8%;
+  bottom: 18%;
+  background: radial-gradient(circle, #080424 22%, #3bf2ff 52%, transparent 74%);
+  box-shadow: 0 0 28px #3bf2ff;
+  animation: portalSpin 1.4s linear infinite;
+}
+
+.portal-b {
+  left: 8%;
+  top: 8%;
+  background: radial-gradient(circle, #180326 22%, #ff5ce1 52%, transparent 74%);
+  box-shadow: 0 0 28px #ff5ce1;
+  animation: portalSpin 1.4s linear infinite reverse;
+}
+
+@keyframes portalSpin {
+  to { filter: hue-rotate(360deg); }
+}
+
+/* 磁石磁界リング */
+.mag-ring {
+  position: absolute;
+  inset: -26%;
+  border-radius: 50%;
+  border: 3px dashed rgba(120, 210, 255, 0.72);
+  box-shadow: 0 0 20px rgba(255, 80, 120, 0.45), inset 0 0 20px rgba(60, 140, 255, 0.45);
+  animation: auraSpin 1.2s linear infinite;
+}
+
+/* 分身クローン */
+.clone { z-index: 1; }
+.clone.popped { opacity: 0 !important; transition: opacity 0.14s ease; }
+
+/* インタラクティブ・ギミック タップ誘導チップ */
+.tap-cue {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 225, 77, 0.96);
+  color: #3a1f00;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  animation: cueBounce 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes cueBounce {
+  from { transform: translateX(-50%) translateY(0) scale(0.97); }
+  to   { transform: translateX(-50%) translateY(-4px) scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cube-wrap.charging, .aura.on, .cube.rainbow .face, .tap-cue { animation: none !important; }
+}

@@ -1,161 +1,312 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#2b2350">
-<meta name="description" content="すごろくで遊ぶための、ポップでワクワクするサイコロアプリ。タップや長押しでころがせます。">
-<title>すごろく サイコロ</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=4">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2b2350">
+  <meta name="description" content="iPhoneで気持ちよく遊べる、3D演出とずんだもん・四国めたんの声にこだわったすごろくサイコロアプリ。">
+  <title>すごろく サイコロ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="すごろくサイコロ">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/dice.css">
+  <link rel="stylesheet" href="css/stage.css">
+  <link rel="stylesheet" href="css/modals.css">
 </head>
 <body>
+  <!-- 背景・シネマティック演出レイヤー -->
+  <div class="bg" id="bg" aria-hidden="true"></div>
+  <div class="disco-beams" id="discoBeams" aria-hidden="true"></div>
+  <div class="vignette" id="vignette" aria-hidden="true"></div>
+  <div class="flash" id="flash" aria-hidden="true"></div>
+  <canvas class="fx" id="fx" aria-hidden="true"></canvas>
 
-<div class="bg" id="bg"></div>
-<div class="flash" id="flash"></div>
-<canvas class="fx" id="fx"></canvas>
+  <!-- iOS 17.4+ Taptic Engine ハプティクス用 非表示スイッチ -->
+  <label class="sr-haptic" id="hapticTrigger" aria-hidden="true">
+    <input type="checkbox" switch tabindex="-1">
+  </label>
 
-<header class="top">
-  <h1 class="logo">すごろく<span>サイコロ</span></h1>
-  <button class="icon-btn" id="zukanBtn" type="button" aria-label="ずかん">📖<b class="badge" id="zukanBadge">0</b></button>
-  <button class="icon-btn" id="setBtn" type="button" aria-label="せってい">⚙️</button>
-  <button class="icon-btn" id="soundBtn" type="button" aria-label="音のオンオフ">
-    <span id="soundIcon">🔊</span>
-  </button>
-</header>
-
-<main class="stage" id="stage">
-  <button class="turn hidden" id="turnBtn" type="button" aria-label="つぎの人に送る">
-    <i></i><span id="turnName"></span>
-  </button>
-
-  <div class="toast" id="toast"></div>
-
-  <div class="dice-area" id="diceArea">
-    <div class="aura" id="aura"></div>
-    <div class="prop back" id="propBack"></div>
-    <div class="cube-wrap" id="cubeWrap">
-      <div class="cube" id="cube"></div>
-    </div>
-    <div class="shadow" id="shadow"></div>
-    <div class="prop" id="prop"></div>
-  </div>
-
-  <div class="result" id="result">
-    <div class="result-num" id="resultNum">?</div>
-    <div class="result-msg" id="resultMsg" aria-live="polite">サイコロを ころがそう！</div>
-  </div>
-
-  <!-- 出た目のぶんだけ コマが進む ミニすごろく -->
-  <div class="track" id="track">
-    <span class="tile start"></span>
-    <span class="tile" id="tile1">1</span><span class="tile" id="tile2">2</span><span class="tile" id="tile3">3</span>
-    <span class="tile" id="tile4">4</span><span class="tile" id="tile5">5</span><span class="tile" id="tile6">6</span>
-    <span class="tile goal">ゴール</span>
-    <button class="pawn-btn" id="pawnBtn" type="button" aria-label="コマを つつく">
-      <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
-        <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
-        <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
-        <circle class="body" cx="30" cy="23" r="20"/>
-        <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
-        <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
-        <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
-        <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
-        <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
-        <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
-      </svg>
-      <span class="zzz">z<b>z</b></span>
+  <!-- ヘッダー（Dynamic Island / ノッチ対応） -->
+  <header class="top">
+    <h1 class="logo">すごろく<span>サイコロ</span></h1>
+    <button class="icon-btn" id="motionBtn" type="button" aria-label="ふってころがす（iPhoneモーション）" aria-pressed="false">
+      <span id="motionIcon">📱</span>
     </button>
-    <button class="pawn-btn sub" id="pawnBtn2" type="button" aria-label="ゴールの コマを つつく">
-      <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
-        <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
-        <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
-        <circle class="body" cx="30" cy="23" r="20"/>
-        <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
-        <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
-        <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
-        <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
-        <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
-        <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
-      </svg>
-      <span class="zzz">z<b>z</b></span>
+    <button class="icon-btn" id="zukanBtn" type="button" aria-label="サイコロずかん">
+      <span>📖</span>
+      <b class="badge" id="zukanBadge">0</b>
     </button>
-  </div>
-</main>
-
-<footer class="bottom">
-  <div class="guess" role="group" aria-label="でる かずを よそう">
-    <span class="guess-label">よそう</span>
-    <button class="guess-btn" type="button" data-n="1" aria-label="1を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4.2"/></svg></button>
-    <button class="guess-btn" type="button" data-n="2" aria-label="2を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
-    <button class="guess-btn" type="button" data-n="3" aria-label="3を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="16" cy="16" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
-    <button class="guess-btn" type="button" data-n="4" aria-label="4を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
-    <button class="guess-btn" type="button" data-n="5" aria-label="5を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="16" cy="16" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
-    <button class="guess-btn" type="button" data-n="6" aria-label="6を よそう"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><circle cx="24" cy="8" r="2.9"/><circle cx="8" cy="16" r="2.9"/><circle cx="24" cy="16" r="2.9"/><circle cx="8" cy="24" r="2.9"/><circle cx="24" cy="24" r="2.9"/></svg></button>
-    <span class="stars" id="stars">⭐0</span>
-  </div>
-  <div class="actions">
-    <button class="card-btn" id="cardBtn" type="button" aria-label="おたのしみカードを ひく">🎁<small>おたのしみ</small></button>
-    <button class="roll-btn" id="rollBtn" type="button">
-      <span class="charge-fill" id="chargeFill"></span>
-      <span class="roll-btn-label" id="rollLabel">ころがす！</span>
+    <button class="icon-btn" id="setBtn" type="button" aria-label="せってい">⚙️</button>
+    <button class="icon-btn" id="soundBtn" type="button" aria-label="音のオンオフ" aria-pressed="true">
+      <span id="soundIcon">🔊</span>
     </button>
-  </div>
-  <p class="hint" id="hint">がめんを タップ しても ころがるよ</p>
-  <p class="credit">こえ：VOICEVOX:ずんだもん / VOICEVOX:四国めたん</p>
-</footer>
+  </header>
 
-<!-- おたのしみカード -->
-<div class="modal hidden" id="cardModal" role="dialog" aria-label="おたのしみカード">
-  <div class="card" id="card">
-    <div class="card-back">？</div>
-    <div class="card-front">
-      <div class="card-title">おたのしみ カード</div>
-      <div class="card-icon" id="cardIcon"></div>
-      <p class="card-text" id="cardText" aria-live="polite"></p>
-      <div class="card-game" id="cardGame"></div>
+  <!-- メインステージ -->
+  <main class="stage" id="stage">
+    <div class="stage-hud">
+      <button class="turn hidden" id="turnBtn" type="button" aria-label="つぎの人に送る">
+        <i></i><span id="turnName"></span>
+      </button>
+      <div class="pill-stack">
+        <div class="toast" id="toast" role="status"></div>
+        <div class="streak-pill hidden" id="streakPill"></div>
+      </div>
+    </div>
+
+    <!-- 3Dサイコロ エリア -->
+    <div class="dice-area" id="diceArea">
+      <div class="aura" id="aura"></div>
+      <div class="floor-glow" id="floorGlow"></div>
+      <div class="prop back" id="propBack"></div>
+      <div class="cube-wrap" id="cubeWrap">
+        <div class="cube" id="cube"></div>
+      </div>
+      <div class="shadow" id="shadow"></div>
+      <div class="prop" id="prop"></div>
+      <div class="tap-cue hidden" id="tapCue"></div>
+    </div>
+
+    <!-- 出目とセリフ吹き出し -->
+    <div class="result" id="result">
+      <div class="result-num-wrap">
+        <div class="result-num" id="resultNum">?</div>
+      </div>
+      <div class="speech-box" id="speechBox">
+        <div class="speech-meta">
+          <span class="speaker-tag" id="speakerTag">ずんだもん</span>
+          <span class="voice-fx-badge hidden" id="voiceFxBadge"></span>
+          <div class="voice-wave" id="voiceWave" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <div class="result-msg" id="resultMsg" aria-live="polite">タップ・ながおし・フリックで ころがそう！</div>
+      </div>
+    </div>
+
+    <!-- 出た目のぶんだけコマが進む ミニすごろく -->
+    <div class="track" id="track">
+      <span class="tile start"></span>
+      <span class="tile" id="tile1">1</span>
+      <span class="tile" id="tile2">2</span>
+      <span class="tile" id="tile3">3</span>
+      <span class="tile" id="tile4">4</span>
+      <span class="tile" id="tile5">5</span>
+      <span class="tile" id="tile6">6</span>
+      <span class="tile goal">ゴール</span>
+
+      <button class="pawn-btn" id="pawnBtn" type="button" aria-label="ずんだもんのコマを つつく">
+        <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
+          <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
+          <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
+          <circle class="body" cx="30" cy="23" r="20"/>
+          <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
+          <!-- 表情レイヤー -->
+          <g class="face-normal">
+            <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
+          </g>
+          <g class="face-happy">
+            <path d="M18.5 23 q4 -4.5 8 0"/><path d="M33.5 23 q4 -4.5 8 0"/>
+          </g>
+          <g class="face-shock">
+            <circle cx="22.5" cy="22" r="4" fill="#fff"/><circle cx="22.5" cy="22" r="1.8" fill="#33244f"/>
+            <circle cx="37.5" cy="22" r="4" fill="#fff"/><circle cx="37.5" cy="22" r="1.8" fill="#33244f"/>
+            <path class="sweat" d="M47 13 C49 17 50 19 47 21 C44 19 45 17 47 13Z"/>
+          </g>
+          <g class="face-angry">
+            <path d="M18 17 L27 20.5 M42 17 L33 20.5" fill="none" stroke="#33244f" stroke-width="2.4" stroke-linecap="round"/>
+            <ellipse cx="22.5" cy="23" rx="2.7" ry="3.2" fill="#33244f"/><ellipse cx="37.5" cy="23" rx="2.7" ry="3.2" fill="#33244f"/>
+          </g>
+          <g class="face-sparkle">
+            <path d="M22.5 16 L24 20.5 L28.5 22 L24 23.5 L22.5 28 L21 23.5 L16.5 22 L21 20.5Z"/>
+            <path d="M37.5 16 L39 20.5 L43.5 22 L39 23.5 L37.5 28 L36 23.5 L31.5 22 L36 20.5Z"/>
+          </g>
+          <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
+          <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
+          <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+          <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
+        </svg>
+        <span class="zzz">z<b>z</b></span>
+      </button>
+
+      <button class="pawn-btn sub" id="pawnBtn2" type="button" aria-label="めたんのコマを つつく">
+        <svg class="pawn" viewBox="0 0 60 78" aria-hidden="true">
+          <path class="body" d="M22 38 C22 52 12 58 9 69 Q8 75 15 75 L45 75 Q52 75 51 69 C48 58 38 52 38 38 Z"/>
+          <path class="belt" d="M13.5 62 Q30 68 46.5 62 L49 67.5 Q30 74 11 67.5 Z"/>
+          <circle class="body" cx="30" cy="23" r="20"/>
+          <ellipse class="shine" cx="21" cy="11" rx="6" ry="3.6" transform="rotate(-32 21 11)"/>
+          <g class="face-normal">
+            <g class="eyes"><ellipse cx="22.5" cy="22" rx="2.9" ry="4"/><ellipse cx="37.5" cy="22" rx="2.9" ry="4"/></g>
+          </g>
+          <g class="face-happy">
+            <path d="M18.5 23 q4 -4.5 8 0"/><path d="M33.5 23 q4 -4.5 8 0"/>
+          </g>
+          <g class="face-shock">
+            <circle cx="22.5" cy="22" r="4" fill="#fff"/><circle cx="22.5" cy="22" r="1.8" fill="#33244f"/>
+            <circle cx="37.5" cy="22" r="4" fill="#fff"/><circle cx="37.5" cy="22" r="1.8" fill="#33244f"/>
+            <path class="sweat" d="M47 13 C49 17 50 19 47 21 C44 19 45 17 47 13Z"/>
+          </g>
+          <g class="face-angry">
+            <path d="M18 17 L27 20.5 M42 17 L33 20.5" fill="none" stroke="#33244f" stroke-width="2.4" stroke-linecap="round"/>
+            <ellipse cx="22.5" cy="23" rx="2.7" ry="3.2" fill="#33244f"/><ellipse cx="37.5" cy="23" rx="2.7" ry="3.2" fill="#33244f"/>
+          </g>
+          <g class="face-sparkle">
+            <path d="M22.5 16 L24 20.5 L28.5 22 L24 23.5 L22.5 28 L21 23.5 L16.5 22 L21 20.5Z"/>
+            <path d="M37.5 16 L39 20.5 L43.5 22 L39 23.5 L37.5 28 L36 23.5 L31.5 22 L36 20.5Z"/>
+          </g>
+          <g class="lids"><path d="M18.5 23 q4 3.5 8 0"/><path d="M33.5 23 q4 3.5 8 0"/></g>
+          <circle class="cheek" cx="16" cy="29" r="3.2"/><circle class="cheek" cx="44" cy="29" r="3.2"/>
+          <ellipse class="mouth" cx="30" cy="31" rx="4.6" ry="1.6"/>
+          <g class="bow"><path d="M30 5 L16 -5 L16 11Z M30 5 L44 -5 L44 11Z"/><circle cx="30" cy="4" r="4.5"/></g>
+        </svg>
+        <span class="zzz">z<b>z</b></span>
+      </button>
+    </div>
+  </main>
+
+  <!-- ボトム操作エリア（親指ワンハンド最適化） -->
+  <footer class="bottom">
+    <div class="guess" id="guessBar" role="group" aria-label="でる かずを よそう">
+      <span class="guess-label">よそう</span>
+      <button class="guess-btn" type="button" data-n="1" aria-label="1を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="4.6" class="pip-one"/></svg></button>
+      <button class="guess-btn" type="button" data-n="2" aria-label="2を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3"/><circle cx="23.5" cy="23.5" r="3"/></svg></button>
+      <button class="guess-btn" type="button" data-n="3" aria-label="3を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="23.5" cy="23.5" r="3"/></svg></button>
+      <button class="guess-btn" type="button" data-n="4" aria-label="4を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3"/><circle cx="23.5" cy="8.5" r="3"/><circle cx="8.5" cy="23.5" r="3"/><circle cx="23.5" cy="23.5" r="3"/></svg></button>
+      <button class="guess-btn" type="button" data-n="5" aria-label="5を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3"/><circle cx="23.5" cy="8.5" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="8.5" cy="23.5" r="3"/><circle cx="23.5" cy="23.5" r="3"/></svg></button>
+      <button class="guess-btn" type="button" data-n="6" aria-label="6を よそう" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8" r="2.8"/><circle cx="23.5" cy="8" r="2.8"/><circle cx="8.5" cy="16" r="2.8"/><circle cx="23.5" cy="16" r="2.8"/><circle cx="8.5" cy="24" r="2.8"/><circle cx="23.5" cy="24" r="2.8"/></svg></button>
+      <span class="stars" id="stars">⭐0</span>
+    </div>
+
+    <div class="actions">
+      <button class="roll-btn" id="rollBtn" type="button">
+        <span class="charge-fill" id="chargeFill"></span>
+        <span class="charge-sweet" id="chargeSweet" aria-hidden="true"></span>
+        <span class="roll-btn-label" id="rollLabel">ころがす！</span>
+      </button>
+    </div>
+
+    <p class="hint" id="hint">サイコロを フリック・ながおし しても ころがるよ</p>
+    <p class="credit">こえ：VOICEVOX:ずんだもん / VOICEVOX:四国めたん</p>
+  </footer>
+
+  <!-- せってい（iOSボトムシート） -->
+  <div class="modal hidden" id="setModal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="setTitle">⚙️ せってい</h2>
+        <button class="sheet-x" id="setClose" type="button" aria-label="とじる">✕</button>
+      </div>
+      <div class="sheet-body">
+        <section class="set-group">
+          <h3>🎙️ しゃべる ひと</h3>
+          <div class="seg" data-set="voice">
+            <button type="button" data-v="duo">ふたり</button>
+            <button type="button" data-v="z">ずんだもん</button>
+            <button type="button" data-v="m">めたん</button>
+            <button type="button" data-v="none">なし</button>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>✨ こえの エフェクト（演出連動）</h3>
+          <div class="seg" data-set="voiceFx">
+            <button type="button" data-v="on">あり</button>
+            <button type="button" data-v="off">クリア（なし）</button>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>🎲 ギミック サイコロの でやすさ</h3>
+          <div class="seg" data-set="show">
+            <button type="button" data-v="few">すくなめ</button>
+            <button type="button" data-v="mid">ふつう</button>
+            <button type="button" data-v="max">まいかい</button>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>👥 じゅんばんの よびだし</h3>
+          <div class="seg" data-set="players">
+            <button type="button" data-v="0">なし</button>
+            <button type="button" data-v="2">2人</button>
+            <button type="button" data-v="3">3人</button>
+            <button type="button" data-v="4">4人</button>
+            <button type="button" data-v="5">5人</button>
+            <button type="button" data-v="6">6人</button>
+          </div>
+        </section>
+
+        <section class="set-group">
+          <h3>📱 iPhone センサー・操作</h3>
+          <div class="toggle-list">
+            <div class="toggle-row">
+              <div>
+                <strong>ふって ころがす＆かたむき3D</strong>
+                <small id="motionStatus">シェイクで転がし、傾きで3Dが光ります</small>
+              </div>
+              <button class="ios-switch" id="motionToggle" type="button" role="switch" aria-checked="false"></button>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <strong>よそうバーを ひょうじ</strong>
+                <small>出る目の予想と⭐カウンター</small>
+              </div>
+              <button class="ios-switch" id="guessToggle" type="button" role="switch" aria-checked="true"></button>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <strong>タッチの しんどう（ハプティクス）</strong>
+                <small>タップや着地の手ざわり演出</small>
+              </div>
+              <button class="ios-switch" id="hapticToggle" type="button" role="switch" aria-checked="true"></button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="sheet-foot">
+        <button class="pill" id="setDone" type="button">とじる</button>
+      </div>
     </div>
   </div>
-  <button class="pill hidden" id="cardClose" type="button">おわる</button>
-</div>
 
-<!-- せってい -->
-<div class="modal hidden" id="setModal" role="dialog" aria-label="せってい">
-  <div class="sheet">
-    <h2>せってい</h2>
-    <h3>しゃべる ひと</h3>
-    <div class="seg" data-set="voice">
-      <button type="button" data-v="duo">ふたり</button><button type="button" data-v="z">ずんだもん</button><button type="button" data-v="m">めたん</button><button type="button" data-v="none">なし</button>
+  <!-- サイコロずかん（iOSボトムシート） -->
+  <div class="modal hidden" id="zukanModal" role="dialog" aria-modal="true" aria-labelledby="zukanTitle">
+    <div class="sheet sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="zukanTitle">📖 サイコロずかん</h2>
+        <button class="sheet-x" id="zukanClose" type="button" aria-label="とじる">✕</button>
+      </div>
+      <div class="zukan-summary">
+        <div class="zukan-meta">
+          <span id="zukanCount">みつけた かず 0 / 26</span>
+          <span class="zukan-sub">タップで つぎに かならず でるよ！</span>
+        </div>
+        <div class="zukan-bar"><i id="zukanBarFill"></i></div>
+        <div class="zukan-tabs" role="tablist">
+          <button type="button" class="tab on" data-filter="all">すべて</button>
+          <button type="button" class="tab" data-filter="found">みつけた</button>
+          <button type="button" class="tab" data-filter="interactive">さわれる</button>
+          <button type="button" class="tab" data-filter="new">NEW</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div class="dex-grid" id="zukanList"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="pill" id="zukanDone" type="button">とじる</button>
+      </div>
     </div>
-    <h3>へんしんサイコロの でやすさ</h3>
-    <div class="seg" data-set="show">
-      <button type="button" data-v="few">すくなめ</button><button type="button" data-v="mid">ふつう</button><button type="button" data-v="max">まいかい</button>
-    </div>
-    <h3>じゅんばんの よびだし</h3>
-    <div class="seg" data-set="players">
-      <button type="button" data-v="0">なし</button><button type="button" data-v="2">2人</button><button type="button" data-v="3">3人</button><button type="button" data-v="4">4人</button><button type="button" data-v="5">5人</button><button type="button" data-v="6">6人</button>
-    </div>
-    <button class="pill" id="setClose" type="button">とじる</button>
   </div>
-</div>
 
-<!-- サイコロずかん -->
-<div class="modal hidden" id="zukanModal" role="dialog" aria-label="サイコロずかん">
-  <div class="sheet">
-    <h2>📖 サイコロずかん</h2>
-    <p id="zukanCount"></p>
-    <p>タップした サイコロが つぎに でるよ</p>
-    <div class="dex-grid" id="zukanList"></div>
-    <button class="pill" id="zukanClose" type="button">とじる</button>
-  </div>
-</div>
-
-<script src="voice/voice.js?v=4"></script>
-<script src="app.js?v=4"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
